@@ -257,3 +257,44 @@ describe('App import and export', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Exporting needs the desktop app');
   });
 });
+
+describe('App time picker list', () => {
+  const option = (name, time) => screen.getByRole('option', { name: new RegExp(`^${time}`) , hidden: false, ...{} });
+
+  it('opens on focus and commits a clicked 15-minute slot', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    fireEvent.focus(input('Monday Span 1 End Time'));
+    fireEvent.click(option('end', '16:45'));
+    expect(input('Monday Span 1 End Time')).toHaveValue('16:45');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('limits end slots to after the start and shows the span length', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    fireEvent.focus(input('Monday Span 1 End Time'));
+    expect(screen.queryByRole('option', { name: /^08:30/ })).toBeNull();
+    expect(screen.getByRole('option', { name: /^08:45/ })).toHaveTextContent('0.25h');
+    expect(screen.getByRole('option', { name: /^17:30/ })).toHaveTextContent('9.00h');
+  });
+
+  it('picks with the arrow keys and Enter, and flags invalid text', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    const end = input('Monday Span 1 End Time');
+    fireEvent.focus(end);
+    fireEvent.keyDown(end, { key: 'ArrowUp' });
+    fireEvent.keyDown(end, { key: 'ArrowUp' });
+    fireEvent.keyDown(end, { key: 'Enter' });
+    expect(end).toHaveValue('17:00');
+    fireEvent.change(end, { target: { value: 'nope' } });
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('Not a time');
+    fireEvent.change(end, { target: { value: '7' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Must be 08:31 or later');
+  });
+});

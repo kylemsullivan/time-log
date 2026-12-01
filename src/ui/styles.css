@@ -83,7 +83,19 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .weekend .weekday-name, .weekend .date-label { color: #a49bad; }
 .span-editor { display: grid; justify-items: stretch; gap: 5px; min-width: 0; }
 .span-controls { width: 100%; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: clamp(4px, .7vw, 10px); }
-.time-input { width: min(100%, 380px); min-width: 0; height: 36px; flex: 1 1 0; padding: 0 10px; border: 1px solid #d4c6e2; border-radius: 5px; color: #392253; background: #fff; font-size: 14px; }
+.time-field { position: relative; width: min(100%, 380px); min-width: 0; flex: 1 1 0; }
+.time-input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid #d4c6e2; border-radius: 5px; color: #392253; background: #fff; font-size: 14px; font-variant-numeric: tabular-nums; }
+.time-input.invalid { border-color: #c0392b; background: #fff6f5; }
+.time-popup { position: absolute; z-index: 30; top: calc(100% + 3px); left: 0; min-width: 100%; width: max-content; border: 1px solid #d4c6e2; border-radius: 6px; background: #fff; box-shadow: 0 8px 22px rgba(57, 34, 83, .18); }
+.time-popup.up { top: auto; bottom: calc(100% + 3px); }
+.time-hint { padding: 6px 10px; border-bottom: 1px solid #f0d4d0; border-radius: 6px 6px 0 0; color: #a3281b; background: #fff6f5; font-size: 11px; }
+.time-list { position: relative; max-height: 220px; margin: 0; padding: 4px; overflow-y: auto; list-style: none; scrollbar-width: thin; }
+.time-option { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 6px 9px; border-radius: 4px; color: #392253; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.time-option:hover, .time-option.active { background: #eee8f5; }
+.time-option.selected { color: #fff; background: var(--purple); font-weight: 700; }
+.time-option-duration { color: #8a77a0; font-size: 11px; }
+.time-option.selected .time-option-duration { color: #e8e0f0; }
+.time-empty { padding: 8px 10px; color: #8a77a0; font-size: 12px; }
 .range-dash { flex: none; color: #907da4; font-size: 12px; }
 .entry-duration { min-width: 47px; margin-left: auto; color: #735d8a; text-align: right; white-space: nowrap; font-size: 9px; }
 .span-action { width: 23px; height: 23px; flex: none; display: grid; place-items: center; margin-left: 2px; padding: 0; border: 0; border-radius: 4px; color: #927fa5; background: transparent; }

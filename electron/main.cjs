@@ -119,7 +119,7 @@ ipcMain.handle('files:import', async (event) => {
 });
 
 let spansStore;
-const getSpansStore = () => (spansStore ??= createSpansStore(path.join(app.getPath('userData'), 'spans.json')));
+const getSpansStore = () => (spansStore ??= createSpansStore(path.join(app.getPath('userData'), 'spans.db')));
 
 ipcMain.handle('spans:load', () => getSpansStore().load());
 ipcMain.handle('spans:save', (_event, days) => getSpansStore().save(days));

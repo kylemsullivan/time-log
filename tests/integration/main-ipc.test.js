@@ -41,13 +41,13 @@ describe('spans IPC', () => {
     expect(Object.keys(handlers)).toEqual(expect.arrayContaining(['spans:load', 'spans:save']));
   });
 
-  it('saves to and loads from userData/spans.json', async () => {
+  it('saves to and loads from userData/spans.db', async () => {
     loadMain();
     const days = { '2026-10-19': [{ id: 'a', start: '09:00', end: '12:00' }] };
     expect(await handlers['spans:load']()).toEqual({});
     await handlers['spans:save']({}, days);
     expect(await handlers['spans:load']()).toEqual(days);
-    expect(JSON.parse(await fs.readFile(path.join(userData, 'spans.json'), 'utf8')).days).toEqual(days);
+    await expect(fs.access(path.join(userData, 'spans.db'))).resolves.toBeUndefined();
   });
 });
 

@@ -51,7 +51,7 @@ Bare numbers are 24-hour (`5` is `05:00`; type `5p` for the afternoon). Unrecogn
 
 ## Import and export
 
-**Export** saves your hours with a native save dialog in the chosen format; **Import** opens a file and loads it. Both only handle days you have edited, like the saved data file (untouched `08:00-18:00` placeholders are not exported).
+**Export** saves your hours with a native save dialog in the chosen format; **Import** opens a file and loads it. Both only handle days you have edited, like the saved data file (untouched `08:30-17:30` placeholders are not exported).
 
 | Format | Export | Import |
 | --- | --- | --- |
@@ -65,23 +65,26 @@ Bare numbers are 24-hour (`5` is `05:00`; type `5p` for the afternoon). Unrecogn
 
 ## Data storage
 
-Worked spans are saved automatically to a single JSON file in Electron's user data directory (on macOS, `~/Library/Application Support/Time Log/spans.json`), next to `notes-directory.json`. Nothing leaves your machine, and your Obsidian notes are never written to.
+Worked spans are saved automatically to a local SQLite database in Electron's user data directory (on macOS, `~/Library/Application Support/Time Log/spans.db`), next to `notes-directory.json`. It uses Node's built-in `node:sqlite`, so there is no server, Docker container or native module to install. Nothing leaves your machine, and your Obsidian notes are never written to.
 
-```json
-{
-  "version": 1,
-  "days": {
-    "2026-10-19": [{ "id": "1729350000000-ab12cd", "start": "09:00", "end": "12:00" }]
-  }
-}
+```sql
+CREATE TABLE spans (
+  date TEXT NOT NULL,          -- 2026-10-19
+  position INTEGER NOT NULL,   -- order within the day
+  id TEXT NOT NULL,
+  start_time TEXT NOT NULL,    -- 09:00 (blank for a cleared span)
+  end_time TEXT NOT NULL,
+  PRIMARY KEY (date, position)
+) WITHOUT ROWID;
 ```
 
-- **Only edited days are saved.** Days still showing the placeholder `08:00-18:00` weekday default are omitted, so reloading never mistakes a placeholder for real data.
+- **Only edited days are saved.** Days still showing the placeholder `08:30-17:30` weekday default are omitted, so reloading never mistakes a placeholder for real data.
 - **When it saves.** About 300 ms after your last edit, and again when the window hides or closes. Saving is disabled until the file has loaded successfully, so a failed read can't overwrite existing data.
-- **Safe writes.** Each save writes `spans.json.tmp` and renames it over `spans.json`, and saves are queued so they can't interleave.
-- **Corrupt or unsupported files** are moved aside to `spans.json.corrupt-<timestamp>` and the app starts empty. Individual malformed days or spans are dropped on load.
+- **Safe writes.** Each save replaces the table contents in a single transaction, so a crash can't leave a half-saved week.
+- **Corrupt or newer-version databases** are moved aside to `spans.db.corrupt-<timestamp>` and the app starts empty. Individual malformed days or spans are dropped on save.
+- **Upgrading from `spans.json`.** On the first launch with no database, an existing `spans.json` is imported and renamed to `spans.json.migrated` as a backup. It is never re-imported.
 - **Undo/redo history is not saved.** It resets on each launch.
-- **Backups and sync.** The file is plain JSON, so you can copy it, diff it, or edit it by hand while the app is closed.
+- **Backups and inspection.** Copy `spans.db` while the app is closed, or open it with `sqlite3 spans.db`. Use Export for a portable text copy.
 - **Use a different location.** Set `TIME_LOG_USER_DATA` to a directory before launching to keep all local data (spans and notes folder) there. The e2e tests use this to stay isolated from your real data. `TIME_LOG_USE_DIST=1` makes an unpackaged Electron load the built `dist/` instead of the Vite dev server.
 
 ## Testing
@@ -93,14 +96,14 @@ npm run test:e2e      # builds the renderer and drives the real Electron app (Pl
 npm run test:all
 ```
 
-- **Unit** (`tests/unit`) — pure logic: time parsing and typed-time shorthand, import/export formats, dates, span rules and undo/redo transitions, grouping, change detection, and the spans file store (against a temp directory).
+- **Unit** (`tests/unit`) — pure logic: time parsing and typed-time shorthand, import/export formats, dates, span rules and undo/redo transitions, grouping, change detection, and the SQLite spans store, including the `spans.json` import (against a temp directory).
 - **Integration** (`tests/integration`) — React hooks and the full `App` in jsdom with a fake `window.timeLog` bridge, plus the IPC handlers (spans, notes, import/export dialogs) in `electron/main.cjs` against a mocked Electron.
 - **E2E** (`tests/e2e`) — launches Electron with a throwaway `TIME_LOG_USER_DATA`, edits hours (including typed shorthand), restarts the app, and checks the data came back.
 
 ## Structure
 
 - `electron/main.cjs` — Electron window, secure file-picker IPC, and import/export dialogs
-- `electron/spans-store.cjs` — atomic JSON persistence for worked spans
+- `electron/spans-store.cjs` — SQLite persistence for worked spans
 - `electron/preload.cjs` — context-isolated renderer API
 - `src/ui` — React interface
 - `src/lib/time-log.js` — time parsing and draft formatting

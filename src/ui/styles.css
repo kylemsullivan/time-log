@@ -117,12 +117,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ticket-hours { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .ticket-hours li { display: flex; justify-content: space-between; gap: 16px; color: #453653; font-size: 11px; font-variant-numeric: tabular-nums; }
 .ticket-hours strong { color: var(--purple); font-weight: 700; }
-.ticket-empty { margin: 0; color: #9c91a8; font-size: 11px; }
-.note-empty { padding: 12px 14px; }
-.ticket-tracked { display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e7dfed; color: #4a3265; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ticket-tracked strong { color: var(--purple); }
-.ticket-worked { margin: 8px 0 0; text-align: center; color: #453653; font-size: 10px; line-height: 1.65; }
-.summary-total { border-color: #cfc0df; background: #faf7fd; }
+.ticket-tracked { display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e7dfed; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ticket-tracked strong { color: var(--purple); font-weight: 700; }
+.ticket-worked { margin: 8px 0 0; text-align: left; color: #453653; font-size: 10px; line-height: 1.65; }
 
 .data-menu { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: -6px 0 14px; }
 .format-select { height: 34px; padding: 0 8px; border: 1px solid #cfc1df; border-radius: 4px; color: var(--purple); background: #fff; font-size: 11px; font-weight: 600; }

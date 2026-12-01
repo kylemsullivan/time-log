@@ -73,7 +73,7 @@ describe('ticketHours', () => {
 });
 
 describe('draftSections', () => {
-  it('keeps the worked line out of the note and totals tracked ticket hours', () => {
+  it('keeps the worked line out of the note and lists ticket hours', () => {
     const days = [{ date: '2026-11-02', spans: [{ start: '08:00', end: '17:30', minutes: 570 }] }];
     const notes = [{ date: '2026-11-02', content: '# Tasks\n\n- IMAN-1 (09:00–10:00)\n- IMAN-2 (10:00–10:30)\n' }];
     const [day] = draftSections(notes, days).days;
@@ -81,6 +81,7 @@ describe('draftSections', () => {
     expect(day.note).not.toContain('worked');
     expect(day.worked).toBe('**9.50h worked (08:00-17:30)**');
     expect(day.workedLabel).toBe('9.50h worked (08:00–17:30)');
+    expect(day.tickets).toEqual([{ ticket: 'IMAN-1', minutes: 60 }, { ticket: 'IMAN-2', minutes: 30 }]);
     expect(day.trackedMinutes).toBe(90);
     expect(createDraft(notes, days)).toContain('(10:00–10:30)\n\n**9.50h worked (08:00-17:30)**');
   });

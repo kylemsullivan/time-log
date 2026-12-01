@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, FolderOpen } from 'lucide-react';
-import { createDraft, draftSections, formatDuration } from '../lib/time-log.js';
+import { draftSections, formatDuration } from '../lib/time-log.js';
 import { fullDate, localISO, mondayOf, shiftDate, weekDates } from '../lib/dates.js';
 import { defaultRows, EMPTY_ROWS, spanMinutes, totalFor } from '../lib/spans.js';
 import { groupDatesByYear } from '../lib/grouping.js';
@@ -48,7 +48,6 @@ export default function App() {
     date,
     spans: (spansByDate[date] || EMPTY_ROWS).map((span) => ({ ...span, minutes: spanMinutes(span) })).filter((span) => span.minutes > 0),
   })), [dates, spansByDate]);
-  const draft = useMemo(() => createDraft(notes, workDays), [notes, workDays]);
   const sections = useMemo(() => draftSections(notes, workDays), [notes, workDays]);
 
   const selectWeek = useCallback((value) => setWeekStart(mondayOf(value)), []);
@@ -118,7 +117,7 @@ export default function App() {
           <div className="week-day-list">{dates.map((date, index) => <DayRow key={date} date={date} index={index} highlighted={highlightDate === date} rows={spansByDate[date] || EMPTY_ROWS} onUpdate={history.updateSpan} onAdd={history.addSpan} onRemove={history.removeSpan} />)}</div>
         </section>
 
-        <PreviewPanel draft={draft} sections={sections} />
+        <PreviewPanel sections={sections} />
       </div>
     </main>
 

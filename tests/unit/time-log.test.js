@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDraft, formatDuration, isQuarterHourTime, parseWorkSpans, toMinutes } from '../../src/lib/time-log.js';
+import { createDraft, draftSections, formatDuration, isQuarterHourTime, parseWorkSpans, ticketHours, toMinutes } from '../../src/lib/time-log.js';
 
 describe('time parsing', () => {
   it('converts HH:MM to minutes', () => {
@@ -47,5 +47,41 @@ describe('createDraft', () => {
 
   it('handles an empty week', () => {
     expect(createDraft([], [])).toContain('_No days in this week._');
+  });
+});
+
+describe('ticketHours', () => {
+  const note = [
+    '# Tasks', '',
+    '- 3 Amigos (15:00–16:00)',
+    '- IMAN-8987 (12:00–13:15): IS2 Sync Meeting',
+    '- IMAN-8121 (08:30–09:30, 09:45–12:00, 14:45–15:00): Test Permissions',
+    '- FAHR-4095 (13:15–14:15)',
+    '- IMAN-8121 (16:15–17:30): More',
+    '', '# PRs', '', '- IMAN-6859', '    - IMAN-8015',
+  ].join('\n');
+
+  it('sums ranges per ticket, ignores non-ticket and range-less lines, and sorts ascending', () => {
+    expect(ticketHours(note)).toEqual([
+      { ticket: 'FAHR-4095', minutes: 60 },
+      { ticket: 'IMAN-8121', minutes: 60 + 135 + 15 + 75 },
+      { ticket: 'IMAN-8987', minutes: 75 },
+    ]);
+  });
+
+  it('handles missing notes', () => { expect(ticketHours(undefined)).toEqual([]); });
+});
+
+describe('draftSections', () => {
+  it('keeps the worked line out of the note and totals tracked ticket hours', () => {
+    const days = [{ date: '2026-11-02', spans: [{ start: '08:00', end: '17:30', minutes: 570 }] }];
+    const notes = [{ date: '2026-11-02', content: '# Tasks\n\n- IMAN-1 (09:00–10:00)\n- IMAN-2 (10:00–10:30)\n' }];
+    const [day] = draftSections(notes, days).days;
+    expect(day.note.startsWith('# Tasks')).toBe(true);
+    expect(day.note).not.toContain('worked');
+    expect(day.worked).toBe('**9.50h worked (08:00-17:30)**');
+    expect(day.workedLabel).toBe('9.50h worked (08:00–17:30)');
+    expect(day.trackedMinutes).toBe(90);
+    expect(createDraft(notes, days)).toContain('(10:00–10:30)\n\n**9.50h worked (08:00-17:30)**');
   });
 });

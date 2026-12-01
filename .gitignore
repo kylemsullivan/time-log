@@ -6,3 +6,18 @@ release/
 *.log
 test-results/
 playwright-report/
+
+# Personal time-log data: never commit. The app keeps these in Electron's userData directory
+# (outside this repo), but guard against pointing TIME_LOG_USER_DATA or an export at the repo.
+*.db
+spans.db*
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+spans.json*
+notes-directory.json
+time-log.csv
+time-log.md
+time-log.json

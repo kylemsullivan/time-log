@@ -132,6 +132,11 @@ app.whenReady().then(() => {
     { label: 'Edit', submenu: [
       { label: 'Undo', accelerator: 'CmdOrCtrl+Z', click: (_item, window) => window?.webContents.send('history:action', 'undo') },
       { label: 'Redo', accelerator: 'Shift+CmdOrCtrl+Z', click: (_item, window) => window?.webContents.send('history:action', 'redo') },
+      { type: 'separator' },
+      { role: 'cut' },
+      { role: 'copy' },
+      { role: 'paste' },
+      { role: 'selectAll' },
     ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));

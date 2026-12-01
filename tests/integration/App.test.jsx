@@ -298,3 +298,13 @@ describe('App time picker list', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Must be 08:31 or later');
   });
 });
+
+describe('App tracked total', () => {
+  it('shows a TRACKED stat in the review heading', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    expect(screen.getByText('TRACKED')).toBeInTheDocument();
+    expect(screen.getByText('TRACKED').nextSibling).toHaveTextContent('0.00h');
+  });
+});

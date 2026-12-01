@@ -6,6 +6,7 @@ import { formatDuration } from '../../lib/time-log.js';
 const COPIED_MS = 1400;
 
 function PreviewPanel({ sections }) {
+  const trackedMinutes = sections.days.reduce((sum, day) => sum + day.trackedMinutes, 0);
   const [copied, setCopied] = useState(null);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -27,7 +28,7 @@ function PreviewPanel({ sections }) {
   </div>;
 
   return <section className="panel preview-panel">
-    <div className="panel-heading preview-heading"><div className="panel-title"><div className="step">2</div><div><h2>Review your time logs</h2></div></div></div>
+    <div className="panel-heading preview-heading"><div className="panel-title"><div className="step">2</div><div><h2>Review your time logs</h2></div></div><div className="week-stat"><span>TRACKED</span><strong>{formatDuration(trackedMinutes)}</strong></div></div>
     <div className="summary-preview">
       {sections.days.filter((day) => day.tickets.length).map((day) => <section className="summary-day" key={day.date}>
         <h3 className="summary-date">{fullDate(day.date)}</h3>

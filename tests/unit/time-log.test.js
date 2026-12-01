@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDraft, draftSections, formatDuration, isQuarterHourTime, parseWorkSpans, ticketHours, toMinutes } from '../../src/lib/time-log.js';
+import { createDraft, draftSections, formatDuration, isQuarterHourTime, parseWorkSpans, ticketHours, toMinutes, unaccountedSpans } from '../../src/lib/time-log.js';
 
 describe('time parsing', () => {
   it('converts HH:MM to minutes', () => {
@@ -84,5 +84,29 @@ describe('draftSections', () => {
     expect(day.tickets).toEqual([{ ticket: 'IMAN-1', minutes: 60 }, { ticket: 'IMAN-2', minutes: 30 }]);
     expect(day.trackedMinutes).toBe(90);
     expect(createDraft(notes, days)).toContain('(10:00–10:30)\n\n**9.50h worked (08:00-17:30)**');
+  });
+});
+
+describe('unaccountedSpans', () => {
+  const note = '- IMAN-1 (08:30–09:30, 09:45–12:00)\n- IMAN-2 (12:00–13:15)\n- Tidy Emails (13:15–14:15)\n- IMAN-3 (14:15–15:00, 16:15–17:30)\n- IMAN-1 (08:00–08:30)';
+
+  it('returns worked time no ticket line covers, in order', () => {
+    expect(unaccountedSpans([{ start: '08:00', end: '17:30' }], note)).toEqual([
+      { start: '09:30', end: '09:45', minutes: 15 },
+      { start: '13:15', end: '14:15', minutes: 60 },
+      { start: '15:00', end: '16:15', minutes: 75 },
+    ]);
+  });
+
+  it('handles split worked spans, ticket time outside them, and no notes', () => {
+    const spans = [{ start: '09:00', end: '10:00' }, { start: '13:00', end: '14:00' }];
+    expect(unaccountedSpans(spans, '- IMAN-1 (09:30–13:30)')).toEqual([
+      { start: '09:00', end: '09:30', minutes: 30 },
+      { start: '13:30', end: '14:00', minutes: 30 },
+    ]);
+    expect(unaccountedSpans(spans)).toEqual([
+      { start: '09:00', end: '10:00', minutes: 60 },
+      { start: '13:00', end: '14:00', minutes: 60 },
+    ]);
   });
 });

@@ -21,10 +21,15 @@ function PreviewPanel({ sections }) {
     {children}
     <button type="button" className="box-copy" title={`Copy ${label}`} aria-label={`Copy ${label}`} onClick={() => copy(key, text)}>{copied === key ? <Check size={14} /> : <Copy size={14} />}</button>
   </div>;
-  const ticketBox = (day) => <div className="summary-box ticket-box" key={`${day.date}-tickets`}>
-    <ul className="ticket-hours">{day.tickets.map(({ ticket, minutes }) => <li key={ticket}><span>{ticket}</span><strong>{formatDuration(minutes)}</strong></li>)}</ul>
-    <div className="ticket-tracked"><strong>{formatDuration(day.trackedMinutes)}</strong></div>
-    <p className="ticket-worked">{day.workedLabel}</p>
+  const ticketBox = (day) => <div className="summary-stack" key={`${day.date}-tickets`}>
+    <div className="summary-box ticket-box">
+      <ul className="ticket-hours">{day.tickets.map(({ ticket, minutes }) => <li key={ticket}><span>{ticket}</span><strong>{formatDuration(minutes)}</strong></li>)}</ul>
+      <div className="ticket-tracked"><strong>{formatDuration(day.trackedMinutes)}</strong></div>
+      <p className="ticket-worked">{day.workedLabel}</p>
+    </div>
+    {day.gaps.map((gap) => <div className="summary-box gap-box" title="Time not accounted for" key={`${gap.start}-${gap.end}`}>
+      <span>{gap.start}–{gap.end}</span><strong>{formatDuration(gap.minutes)}</strong>
+    </div>)}
   </div>;
 
   return <section className="panel preview-panel">

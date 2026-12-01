@@ -20,18 +20,47 @@ const byTicket = (a, b) => {
   return aKey.localeCompare(bKey) || Number(aNumber) - Number(bNumber);
 };
 
-// Totals the time ranges on a note's ticket lines ("- IMAN-8121 (08:30-09:30, 10:00-11:00): ...") per
-// ticket, ordered by project then number. Lines with no time range, like the PR list, are skipped.
-export function ticketHours(content = '') {
-  const totals = new Map();
+function ticketLines(content = '') {
+  const lines = [];
   for (const line of content.split('\n')) {
     const match = TICKET_LINE.exec(line);
     if (!match) continue;
     const ranges = /\(([^)]*)\)/.exec(match[2])?.[1] ?? '';
-    const minutes = parseWorkSpans(ranges).reduce((sum, span) => sum + span.minutes, 0);
-    if (minutes > 0) totals.set(match[1].toUpperCase(), (totals.get(match[1].toUpperCase()) || 0) + minutes);
+    const spans = parseWorkSpans(ranges);
+    if (spans.length) lines.push({ ticket: match[1].toUpperCase(), spans });
+  }
+  return lines;
+}
+
+// Totals the time ranges on a note's ticket lines ("- IMAN-8121 (08:30-09:30, 10:00-11:00): ...") per
+// ticket, ordered by project then number. Lines with no time range, like the PR list, are skipped.
+export function ticketHours(content = '') {
+  const totals = new Map();
+  for (const { ticket, spans } of ticketLines(content)) {
+    totals.set(ticket, (totals.get(ticket) || 0) + spans.reduce((sum, span) => sum + span.minutes, 0));
   }
   return [...totals].map(([ticket, minutes]) => ({ ticket, minutes })).sort(byTicket);
+}
+
+const toTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+// The parts of the worked spans that no ticket line in the note covers, in time order.
+export function unaccountedSpans(workedSpans, content = '') {
+  const ranges = ticketLines(content).flatMap(({ spans }) => spans)
+    .map(({ start, end }) => [toMinutes(start), toMinutes(end)]).sort((a, b) => a[0] - b[0]);
+  const gaps = [];
+  for (const worked of workedSpans) {
+    const end = toMinutes(worked.end);
+    let cursor = toMinutes(worked.start);
+    for (const [from, to] of ranges) {
+      if (cursor >= end) break;
+      if (to <= cursor) continue;
+      if (from > cursor) gaps.push([cursor, Math.min(from, end)]);
+      cursor = Math.max(cursor, to);
+    }
+    if (cursor < end) gaps.push([cursor, end]);
+  }
+  return gaps.filter(([from, to]) => to > from).map(([from, to]) => ({ start: toTime(from), end: toTime(to), minutes: to - from }));
 }
 export function toMinutes(value) { const [hours, minutes] = value.split(':').map(Number); return hours * 60 + minutes; }
 export function formatDuration(totalMinutes) { return `${(totalMinutes / 60).toFixed(2)}h`; }
@@ -49,6 +78,7 @@ export function draftSections(notes, workDays) {
       date,
       note,
       tickets,
+      gaps: unaccountedSpans(spans, note),
       trackedMinutes: tickets.reduce((sum, item) => sum + item.minutes, 0),
       worked: `**${formatDuration(total)} worked${spanLabel ? ` (${spanLabel})` : ''}**`,
       workedLabel: `${formatDuration(total)} worked${spans.length ? ` (${spans.map(({ start, end }) => `${start}–${end}`).join(', ')})` : ''}`,

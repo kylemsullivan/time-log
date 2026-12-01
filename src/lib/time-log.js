@@ -1,6 +1,10 @@
 const TIME = /^(?:[01]\d|2[0-3]):(?:00|15|30|45)$/;
 const SPAN = /(?:^|\s)([01]\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]\d|2[0-3]|24):([0-5]\d)(?=$|\s|[,;])/g;
 
+// Ranges inside a ticket line's parentheses. Unlike SPAN this ignores what separates them, so a typo such
+// as "14:15-16:00. 16:30-17:30" still counts both.
+const LOOSE_RANGE = /([01]\d|2[0-3]):([0-5]\d)\s*[-–]\s*([01]\d|2[0-3]|24):([0-5]\d)/g;
+
 export function isQuarterHourTime(value) { return TIME.test(value); }
 export function parseWorkSpans(value) {
   const spans = [];
@@ -20,26 +24,51 @@ const byTicket = (a, b) => {
   return aKey.localeCompare(bKey) || Number(aNumber) - Number(bNumber);
 };
 
+function parseLooseRanges(text) {
+  const spans = [];
+  for (const match of text.matchAll(LOOSE_RANGE)) {
+    const start = `${match[1]}:${match[2]}`;
+    const end = `${match[3]}:${match[4]}`;
+    if (!isQuarterHourTime(start) || !(isQuarterHourTime(end) || end === '24:00')) continue;
+    const minutes = toMinutes(end) - toMinutes(start);
+    if (minutes > 0) spans.push({ start, end, minutes });
+  }
+  return spans;
+}
+
 function ticketLines(content = '') {
   const lines = [];
   for (const line of content.split('\n')) {
     const match = TICKET_LINE.exec(line);
     if (!match) continue;
     const ranges = /\(([^)]*)\)/.exec(match[2])?.[1] ?? '';
-    const spans = parseWorkSpans(ranges);
+    const spans = parseLooseRanges(ranges);
     if (spans.length) lines.push({ ticket: match[1].toUpperCase(), spans });
   }
   return lines;
 }
 
 // Totals the time ranges on a note's ticket lines ("- IMAN-8121 (08:30-09:30, 10:00-11:00): ...") per
-// ticket, ordered by project then number. Lines with no time range, like the PR list, are skipped.
+// ticket (overlapping or repeated time counts once), ordered by project then number. Lines with no time
+// range, like the PR list, are skipped.
 export function ticketHours(content = '') {
-  const totals = new Map();
+  const rangesByTicket = new Map();
   for (const { ticket, spans } of ticketLines(content)) {
-    totals.set(ticket, (totals.get(ticket) || 0) + spans.reduce((sum, span) => sum + span.minutes, 0));
+    rangesByTicket.set(ticket, [...(rangesByTicket.get(ticket) || []), ...spans.map(({ start, end }) => [toMinutes(start), toMinutes(end)])]);
   }
-  return [...totals].map(([ticket, minutes]) => ({ ticket, minutes })).sort(byTicket);
+  return [...rangesByTicket].map(([ticket, ranges]) => ({ ticket, minutes: unionMinutes(ranges) })).sort(byTicket);
+}
+
+// Minutes covered by a set of [start, end] ranges, counting overlapping or repeated time once.
+function unionMinutes(ranges) {
+  let total = 0;
+  let coveredTo = -1;
+  for (const [from, to] of [...ranges].sort((a, b) => a[0] - b[0])) {
+    if (to <= coveredTo) continue;
+    total += to - Math.max(from, coveredTo);
+    coveredTo = to;
+  }
+  return total;
 }
 
 const toTime = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;

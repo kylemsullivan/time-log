@@ -110,3 +110,30 @@ describe('unaccountedSpans', () => {
     ]);
   });
 });
+
+describe('ticket ranges with typos', () => {
+  const note = [
+    '- IMAN-8121 (08:30–09:00, 11:00–11:30): A',
+    '- IMAN-8906 (11:30–11:45): B',
+    '- IMAN-8953 (09:00–09:30, 14:15–16:00. 16:30–17:30): C',
+    '- IMAN-8955 (13:45–14:15): D',
+    '- IMAN-8987 (09:45–11:00): E',
+    '- E*Trade ESPP Registration (16:00–16:30)',
+  ].join('\n');
+
+  it('counts every range even when a separator is mistyped', () => {
+    expect(ticketHours(note).find((item) => item.ticket === 'IMAN-8953').minutes).toBe(30 + 105 + 60);
+    expect(unaccountedSpans([{ start: '08:30', end: '11:45' }, { start: '13:45', end: '17:30' }], note)).toEqual([
+      { start: '09:30', end: '09:45', minutes: 15 },
+      { start: '16:00', end: '16:30', minutes: 30 },
+    ]);
+  });
+});
+
+describe('ticketHours with repeated or overlapping ranges', () => {
+  it('counts duplicated time once per ticket', () => {
+    expect(ticketHours('- IMAN-9282 (16:45–18:30, 16:45–18:30): Fix')).toEqual([{ ticket: 'IMAN-9282', minutes: 105 }]);
+    expect(ticketHours('- IMAN-1 (09:00–10:00)\n- IMAN-1 (09:30–10:30)')).toEqual([{ ticket: 'IMAN-1', minutes: 90 }]);
+    expect(ticketHours('- IMAN-1 (09:00–10:00)\n- IMAN-2 (09:00–10:00)').map((item) => item.minutes)).toEqual([60, 60]);
+  });
+});

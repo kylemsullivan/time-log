@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { SAVE_DELAY_MS, useSpanStorage } from '../../src/ui/hooks/useSpanStorage.js';
 
-const monday = [{ id: 'm', start: '08:00', end: '18:00' }];
+const monday = [{ id: 'm', start: '08:30', end: '17:30' }];
 const edited = [{ id: 'm', start: '09:00', end: '12:00' }];
 const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(SAVE_DELAY_MS + 10); });
 
@@ -98,7 +98,7 @@ describe('useSpanStorage write avoidance', () => {
   it('does not write on load or when only placeholder days change', async () => {
     const { rerender } = mount({ '2026-10-19': monday });
     await flush();
-    rerender({ spans: { '2026-10-19': monday, '2026-10-26': [{ id: 'n', start: '08:00', end: '18:00' }] }, restore: vi.fn() });
+    rerender({ spans: { '2026-10-19': monday, '2026-10-26': [{ id: 'n', start: '08:30', end: '17:30' }] }, restore: vi.fn() });
     await flush();
     expect(bridge.saveSpans).not.toHaveBeenCalled();
   });

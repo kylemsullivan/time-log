@@ -54,7 +54,7 @@ describe('useSpanHistory', () => {
     const { result } = setup();
     act(() => result.current.ensureDates(weekDates(DATE)));
     expect(result.current.spansByDate[DATE]).toHaveLength(1);
-    expect(result.current.spansByDate['2026-10-20']).toMatchObject([{ start: '08:00', end: '18:00' }]);
+    expect(result.current.spansByDate['2026-10-20']).toMatchObject([{ start: '08:30', end: '17:30' }]);
     expect(result.current.spansByDate['2026-10-24']).toEqual([]);
   });
 

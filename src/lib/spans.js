@@ -3,7 +3,7 @@ import { toMinutes } from './time-log.js';
 export const EMPTY_ROWS = Object.freeze([]);
 export const makeId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export const blankSpan = (start = '', end = '') => ({ id: makeId(), start, end });
-export const defaultRows = (dayIndex) => (dayIndex < 5 ? [blankSpan('08:00', '18:00')] : []);
+export const defaultRows = (dayIndex) => (dayIndex < 5 ? [blankSpan('08:30', '17:30')] : []);
 
 const optionalMinutes = (time) => (time ? toMinutes(time) : null);
 

@@ -31,8 +31,8 @@ describe('App persistence', () => {
     window.timeLog = fakeBridge();
     render(<App />);
     await settle();
-    expect(input('Monday Span 1 Start Time')).toHaveValue('08:00');
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
+    expect(input('Monday Span 1 Start Time')).toHaveValue('08:30');
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
     expect(window.timeLog.disk.days).toEqual({});
   });
 
@@ -111,12 +111,12 @@ describe('App editing', () => {
     await settle();
 
     setTime('Monday Span 1 End Time', '07:00'); // before start -> ignored
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
 
     setTime('Monday Span 1 End Time', '12:00');
     expect(input('Monday Span 1 End Time')).toHaveValue('12:00');
     act(() => onHistory('undo'));
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
     act(() => onHistory('redo'));
     expect(input('Monday Span 1 End Time')).toHaveValue('12:00');
   });
@@ -145,7 +145,7 @@ describe('App typed time entry', () => {
     type('Monday Span 1 End Time', 'nope');
     expect(input('Monday Span 1 End Time')).toHaveValue('nope');
     fireEvent.blur(input('Monday Span 1 End Time'));
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
   });
 
   it('reverts on Escape and when the edit would overlap', async () => {
@@ -154,9 +154,9 @@ describe('App typed time entry', () => {
     type('Monday Span 1 End Time', '12');
     fireEvent.keyDown(input('Monday Span 1 End Time'), { key: 'Escape' });
     fireEvent.blur(input('Monday Span 1 End Time'));
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
-    setTime('Monday Span 1 End Time', '7'); // before the 08:00 start
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
+    setTime('Monday Span 1 End Time', '7'); // before the 08:30 start
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
   });
 });
 
@@ -233,7 +233,7 @@ describe('App import and export', () => {
     expect(window.timeLog.disk.days['2026-01-05']).toHaveLength(2);
 
     fireEvent.click(screen.getByLabelText('Undo'));
-    expect(input('Monday Span 1 End Time')).toHaveValue('18:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('17:30');
   });
 
   it('reports unreadable imports and ignores a cancelled picker', async () => {

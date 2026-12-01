@@ -5,8 +5,8 @@ const rows = (...pairs) => pairs.map(([start, end], i) => ({ id: `s${i}`, start,
 
 describe('isDefaultDay', () => {
   it('treats the untouched weekday placeholder as default regardless of ids', () => {
-    expect(isDefaultDay('2026-10-19', rows(['08:00', '18:00']))).toBe(true); // Monday
-    expect(isDefaultDay('2026-10-23', rows(['08:00', '18:00']))).toBe(true); // Friday
+    expect(isDefaultDay('2026-10-19', rows(['08:30', '17:30']))).toBe(true); // Monday
+    expect(isDefaultDay('2026-10-23', rows(['08:30', '17:30']))).toBe(true); // Friday
   });
 
   it('treats an empty weekend as default', () => {
@@ -20,14 +20,14 @@ describe('isDefaultDay', () => {
     expect(isDefaultDay('2026-10-19', rows(['', '']))).toBe(false); // cleared
     expect(isDefaultDay('2026-10-19', [])).toBe(false);
     expect(isDefaultDay('2026-10-24', rows(['09:00', '10:00']))).toBe(false); // weekend work
-    expect(isDefaultDay('2026-10-24', rows(['08:00', '18:00']))).toBe(false); // weekend is not a workday default
+    expect(isDefaultDay('2026-10-24', rows(['08:30', '17:30']))).toBe(false); // weekend is not a workday default
   });
 });
 
 describe('editedDays', () => {
   it('keeps only non-default days', () => {
     const state = {
-      '2026-10-19': rows(['08:00', '18:00']),
+      '2026-10-19': rows(['08:30', '17:30']),
       '2026-10-20': rows(['09:00', '12:00']),
       '2026-10-24': [],
     };

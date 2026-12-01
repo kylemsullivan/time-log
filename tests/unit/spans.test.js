@@ -15,8 +15,8 @@ describe('span math', () => {
     expect(totalFor()).toBe(0);
   });
 
-  it('defaults weekdays to 08:00-18:00 and weekends to empty', () => {
-    expect(defaultRows(0)).toMatchObject([{ start: '08:00', end: '18:00' }]);
+  it('defaults weekdays to 08:30-17:30 and weekends to empty', () => {
+    expect(defaultRows(0)).toMatchObject([{ start: '08:30', end: '17:30' }]);
     expect(defaultRows(4)).toHaveLength(1);
     expect(defaultRows(5)).toEqual([]);
   });

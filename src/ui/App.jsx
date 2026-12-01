@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, FolderOpen } from 'lucide-react';
-import { createDraft, formatDuration } from '../lib/time-log.js';
+import { createDraft, draftSections, formatDuration } from '../lib/time-log.js';
 import { fullDate, localISO, mondayOf, shiftDate, weekDates } from '../lib/dates.js';
 import { defaultRows, EMPTY_ROWS, spanMinutes, totalFor } from '../lib/spans.js';
 import { groupDatesByYear } from '../lib/grouping.js';
@@ -44,10 +44,12 @@ export default function App() {
   const dayTotals = useMemo(() => Object.fromEntries(Object.entries(spansByDate).map(([date, rows]) => [date, totalFor(rows)])), [spansByDate]);
   const years = useMemo(() => groupDatesByYear([...Object.keys(dayTotals).filter((date) => dayTotals[date] > 0), ...noteDates]), [dayTotals, noteDates]);
   const totalMinutes = dates.reduce((sum, date) => sum + (dayTotals[date] || 0), 0);
-  const draft = useMemo(() => createDraft(notes, dates.map((date) => ({
+  const workDays = useMemo(() => dates.map((date) => ({
     date,
     spans: (spansByDate[date] || EMPTY_ROWS).map((span) => ({ ...span, minutes: spanMinutes(span) })).filter((span) => span.minutes > 0),
-  }))), [notes, dates, spansByDate]);
+  })), [dates, spansByDate]);
+  const draft = useMemo(() => createDraft(notes, workDays), [notes, workDays]);
+  const sections = useMemo(() => draftSections(notes, workDays), [notes, workDays]);
 
   const selectWeek = useCallback((value) => setWeekStart(mondayOf(value)), []);
   // Opens the day's week, scrolls its row into view, highlights it and focuses its first time field.
@@ -116,7 +118,7 @@ export default function App() {
           <div className="week-day-list">{dates.map((date, index) => <DayRow key={date} date={date} index={index} highlighted={highlightDate === date} rows={spansByDate[date] || EMPTY_ROWS} onUpdate={history.updateSpan} onAdd={history.addSpan} onRemove={history.removeSpan} />)}</div>
         </section>
 
-        <PreviewPanel draft={draft} />
+        <PreviewPanel draft={draft} sections={sections} />
       </div>
     </main>
 

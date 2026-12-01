@@ -16,15 +16,22 @@ export function parseWorkSpans(value) {
 export function toMinutes(value) { const [hours, minutes] = value.split(':').map(Number); return hours * 60 + minutes; }
 export function formatDuration(totalMinutes) { return `${(totalMinutes / 60).toFixed(2)}h`; }
 
-export function createDraft(notes, workDays) {
+// The draft as separate blocks: one per day plus the weekly total. createDraft joins them for copying.
+export function draftSections(notes, workDays) {
   const notesByDate = new Map(notes.map((note) => [note.date, note]));
-  const dayRows = workDays.map(({ date, spans }) => {
+  const days = workDays.map(({ date, spans }) => {
     const total = spans.reduce((sum, span) => sum + span.minutes, 0);
     const spanLabel = spans.map(({ start, end }) => `${start}-${end}`).join(', ');
     const note = notesByDate.get(date);
     const noteBody = note ? `\n\n${note.content.trim()}` : '';
-    return `*${date}*${noteBody}\n\n**${formatDuration(total)} worked${spanLabel ? ` (${spanLabel})` : ''}**`;
-  }).join('\n\n---\n\n');
+    return { date, text: `*${date}*${noteBody}\n\n**${formatDuration(total)} worked${spanLabel ? ` (${spanLabel})` : ''}**` };
+  });
   const weekTotal = workDays.flatMap(({ spans }) => spans).reduce((sum, span) => sum + span.minutes, 0);
-  return `${dayRows || '_No days in this week._'}\n\n## Weekly total\n\n**${formatDuration(weekTotal)}**\n`;
+  return { days, total: `## Weekly total\n\n**${formatDuration(weekTotal)}**` };
+}
+
+export function createDraft(notes, workDays) {
+  const { days, total } = draftSections(notes, workDays);
+  const dayRows = days.map((day) => day.text).join('\n\n---\n\n');
+  return `${dayRows || '_No days in this week._'}\n\n${total}\n`;
 }

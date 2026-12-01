@@ -25,8 +25,8 @@ function Sidebar({ years, weekStart, dayTotals, onSelectWeek, onGoToDate }) {
       {expandedYears[year] && months.map(([key, month]) => <section className="month-group" key={key}>
         <button title={`${expandedMonths[key] ? 'Collapse' : 'Expand'} ${month.label}`} className={`month-toggle ${monthKey(weekStart) === key ? 'selected' : ''}`} onClick={() => toggle(setExpandedMonths, key)}><Chevron open={expandedMonths[key]} /><span>{month.label.split(' ')[0]}</span></button>
         {expandedMonths[key] && <div className="month-weeks">{month.weeks.map(([monday, weekDays]) => <div className="sidebar-week" key={monday}>
-          <button title={`Open ${weekLabel(monday)}`} className={`week-link ${monday === weekStart ? 'active' : ''}`} onClick={() => onSelectWeek(monday)}>{weekLabel(monday)} <span>({formatDuration(weekTotal(monday))})</span></button>
-          {weekDays.map((date) => <button className="sidebar-date" key={date} title={`Go To ${dayLabel(date)}`} onClick={() => onGoToDate(monday, date)}>{dayLabel(date)} <span>({formatDuration(dayTotals[date] || 0)})</span></button>)}
+          <button title={`Open ${weekLabel(monday)}`} className={`week-link ${monday === weekStart ? 'active' : ''}`} onClick={() => onSelectWeek(monday)}>{weekLabel(monday)} <span>{formatDuration(weekTotal(monday))}</span></button>
+          {weekDays.map((date) => <button className="sidebar-date" key={date} title={`Go To ${dayLabel(date)}`} onClick={() => onGoToDate(monday, date)}>{dayLabel(date)} <span>{formatDuration(dayTotals[date] || 0)}</span></button>)}
         </div>)}</div>}
       </section>)}
     </section>)}</div>

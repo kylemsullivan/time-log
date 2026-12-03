@@ -7,6 +7,7 @@ export function useNotes(weekStart) {
   const [noteDates, setNoteDates] = useState([]);
   const [notesDirectory, setNotesDirectory] = useState(null);
   const [directoryError, setDirectoryError] = useState('');
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => { window.timeLog?.getNotesDirectory?.().then(setNotesDirectory).catch(console.error); }, []);
 
@@ -17,7 +18,7 @@ export function useNotes(weekStart) {
       .then((dates) => { if (!cancelled) setNoteDates(dates); })
       .catch((error) => { if (!cancelled) { setDirectoryError(`Could not list dated notes: ${error.message}`); setNoteDates([]); } });
     return () => { cancelled = true; };
-  }, [notesDirectory]);
+  }, [notesDirectory, refreshKey]);
 
   useEffect(() => {
     if (!notesDirectory || !window.timeLog?.readWeekNotes) { setNotes([]); return undefined; }
@@ -31,7 +32,9 @@ export function useNotes(weekStart) {
         setDirectoryError(`Could not read the selected folder: ${error.message || 'check folder access and try another directory.'}`);
       });
     return () => { cancelled = true; };
-  }, [notesDirectory, weekStart]);
+  }, [notesDirectory, weekStart, refreshKey]);
+
+  const refreshNotes = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   const chooseNotesDirectory = useCallback(async () => {
     setDirectoryError('');
@@ -45,5 +48,5 @@ export function useNotes(weekStart) {
     } catch (error) { console.error('Unable to select notes folder', error); setDirectoryError(error.message || 'Could not select that folder.'); }
   }, []);
 
-  return { notes, noteDates, notesDirectory, directoryError, chooseNotesDirectory };
+  return { notes, noteDates, notesDirectory, directoryError, chooseNotesDirectory, refreshNotes };
 }

@@ -1,11 +1,11 @@
 import { memo, useEffect, useRef, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, RefreshCw } from 'lucide-react';
 import { fullDate } from '../../lib/dates.js';
 import { formatDuration } from '../../lib/time-log.js';
 
 const COPIED_MS = 1400;
 
-function PreviewPanel({ sections }) {
+function PreviewPanel({ sections, onRefresh }) {
   const trackedMinutes = sections.days.reduce((sum, day) => sum + day.trackedMinutes, 0);
   const [copied, setCopied] = useState(null);
   const timer = useRef(null);
@@ -33,7 +33,7 @@ function PreviewPanel({ sections }) {
   </div>;
 
   return <section className="panel preview-panel">
-    <div className="panel-heading preview-heading"><div className="panel-title"><div className="step">2</div><div><h2>Review your time logs</h2></div></div><div className="week-stat"><span>TRACKED</span><strong>{formatDuration(trackedMinutes)}</strong></div></div>
+    <div className="panel-heading preview-heading"><div className="panel-title"><div className="step">2</div><div><h2>Review your time logs</h2></div></div><div className="heading-stat"><div className="week-stat"><span>TRACKED</span><strong>{formatDuration(trackedMinutes)}</strong></div><button type="button" className="week-arrow refresh-button" title="Refresh" aria-label="Refresh" onClick={onRefresh}><RefreshCw size={15} /></button></div></div>
     <div className="summary-preview">
       {sections.days.filter((day) => day.tickets.length).map((day) => <section className="summary-day" key={day.date}>
         <h3 className="summary-date">{fullDate(day.date)}</h3>

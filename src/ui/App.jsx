@@ -28,7 +28,7 @@ export default function App() {
   const history = useSpanHistory(initialSpans);
   const { spansByDate, ensureDates, restoreSpans, importDays, undo, redo } = history;
   const { storageError } = useSpanStorage(spansByDate, restoreSpans);
-  const { notes, noteDates, notesDirectory, directoryError, chooseNotesDirectory } = useNotes(weekStart);
+  const { notes, noteDates, notesDirectory, directoryError, chooseNotesDirectory, refreshNotes } = useNotes(weekStart);
   const [historyOpen, setHistoryOpen] = useState(readHistoryOpen);
   const [highlightDate, setHighlightDate] = useState(null);
   const [notice, setNotice] = useState({ kind: '', text: '' });
@@ -117,7 +117,7 @@ export default function App() {
           <div className="week-day-list">{dates.map((date, index) => <DayRow key={date} date={date} index={index} highlighted={highlightDate === date} rows={spansByDate[date] || EMPTY_ROWS} onUpdate={history.updateSpan} onAdd={history.addSpan} onRemove={history.removeSpan} />)}</div>
         </section>
 
-        <PreviewPanel sections={sections} />
+        <PreviewPanel sections={sections} onRefresh={refreshNotes} />
       </div>
     </main>
 

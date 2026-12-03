@@ -63,6 +63,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .picker-label { display: inline-flex; align-items: center; justify-content: flex-end; gap: 7px; padding: 5px 0; border: 0; color: #6b5a82; background: transparent; white-space: nowrap; font-size: 11px; }
 #week-picker { width: clamp(118px, 13vw, 165px); min-width: 0; height: 30px; padding: 0 6px; border: 1px solid #d4c6e2; border-radius: 4px; background: #fff; color: #392253; font-size: 11px; }
 .week-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-left: 14px; border-left: 1px solid #e6dfeb; }
+.heading-stat { display: flex; align-items: center; gap: 10px; }
 .week-stat span { color: #9c91a8; font-size: 8px; font-weight: 700; letter-spacing: .7px; }
 .week-stat strong { color: #392253; font-size: 11px; font-weight: 700; }
 .next-week { justify-self: end; }

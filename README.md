@@ -68,7 +68,8 @@ range has a ticket line it cannot read exactly. Setup, the rules and the statuse
 | [Data storage](docs/data-storage.md) | What is saved, where, the database schema, backups |
 | [Architecture](docs/architecture.md) | Processes, the IPC bridge, the source layout and how data moves |
 | [Development](docs/development.md) | Commands, environment variables, packaging, tests and how to make a change |
-| [Git conventions](GIT_COMMITS.md) | Commit messages, branch names and pull request titles for this repo |
+| [Git conventions](GIT_COMMITS.md) | Commit messages, branch names, pull request titles and version bumps for this repo |
+| [Changelog](CHANGELOG.md) | What changed in each version |
 
 ## Data
 
@@ -106,4 +107,5 @@ A file-by-file map is in [Architecture](docs/architecture.md#source-layout).
 ## Contributing
 
 Commits use `TYPE: Message in Title Case`, branch names are lowercase kebab-case, and no
-ticket is needed. See [GIT_COMMITS.md](GIT_COMMITS.md).
+ticket is needed. Every change that lands on `main` bumps the version and adds an entry to
+[CHANGELOG.md](CHANGELOG.md). See [GIT_COMMITS.md](GIT_COMMITS.md).

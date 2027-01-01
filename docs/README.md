@@ -13,7 +13,8 @@ as worklogs.
 | [Data storage](data-storage.md) | See what is saved, where, and how to back it up or move it. |
 | [Architecture](architecture.md) | Find your way around the code and the boundary between the app's processes. |
 | [Development](development.md) | Run, test, package and contribute. |
-| [Git conventions](../GIT_COMMITS.md) | Write a commit message, name a branch or title a pull request. |
+| [Git conventions](../GIT_COMMITS.md) | Write a commit message, name a branch, title a pull request or bump the version. |
+| [Changelog](../CHANGELOG.md) | See what changed in each version. |
 
 ## The short version
 

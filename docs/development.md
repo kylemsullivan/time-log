@@ -55,7 +55,7 @@ npm run rebuild
 
 This builds the renderer and packages Electron for macOS with `electron-builder`. The result
 is `release/Time Log-<version>-<architecture>-mac.zip`, for example
-`release/Time Log-0.1.0-arm64-mac.zip`. The build is ad-hoc signed (`identity: "-"`), so it is
+`release/Time Log-0.2.0-arm64-mac.zip`. The build is ad-hoc signed (`identity: "-"`), so it is
 meant for your own machine.
 
 An installed copy keeps running its own code until you replace it. After changing how spans
@@ -106,11 +106,14 @@ Never run `--submit` against a real Jira site as part of testing.
    would see. Run `npm run test:all` before calling it done.
 7. **Update the docs** in the same change: the page under `docs/` that covers the area, and the
    README if the summary there is affected.
+8. **Bump the version and add a changelog entry.** [GIT_COMMITS.md](../GIT_COMMITS.md#version-and-changelog)
+   says how to choose between major, minor and patch.
 
 ## Conventions
 
 - **Commits, branches and pull requests** follow [GIT_COMMITS.md](../GIT_COMMITS.md):
-  `TYPE: Message in Title Case`, no ticket required, and lowercase kebab-case branch names.
+  `TYPE: Message in Title Case`, no ticket required, lowercase kebab-case branch names, and a
+  version bump with a changelog entry for every change that lands on `main`.
 - **Code style** follows what is there: ES modules, small pure functions, a comment where the
   reason is not obvious from the code.
 - **Time values** are `HH:MM` strings in 24-hour form and minutes of the day as numbers. Dates

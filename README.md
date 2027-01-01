@@ -1,6 +1,11 @@
 # Time Log
 
-Electron + React scaffolding for turning Obsidian Markdown daily notes and worked-hour spans into a weekly time log draft.
+A desktop app for keeping a weekly time log beside a folder of Obsidian daily notes. You enter
+the hours you worked, it reads the ticket time written in your notes, and it shows where the
+two disagree. A companion command adds that ticket time to Jira as worklogs.
+
+It is a single-user local tool built with Electron and React. Nothing leaves your machine
+unless you run the Jira command, your notes are never written to, and no AI model is involved.
 
 ## Run locally
 
@@ -9,105 +14,98 @@ npm install
 npm run dev
 ```
 
-`npm run build` builds the React renderer. To rebuild the macOS desktop app and create a fresh ZIP installer, run:
+`npm run build` builds the React renderer. To package the macOS app as a ZIP in `release/`, run
+`npm run rebuild`. See [Development](docs/development.md) for every command.
+
+## Workflow
+
+1. Choose your Obsidian daily-notes folder with **Change**. The path is saved locally. The app
+   reads Markdown files with a date in their name, such as `2026-10-19.md`.
+2. Pick a week with the **Week of** control. It snaps to Monday and shows Monday to Sunday.
+3. Enter each day's worked spans. Weekdays start with an `08:30 – 17:30` placeholder and
+   weekend days start empty.
+4. Read **Review your time logs**: the hours on each ticket per day, the week's tracked total,
+   and any worked time that no ticket line accounts for.
+5. Optionally **Import** or **Export** hours as CSV, Markdown or JSON.
+6. Optionally preview the Jira worklogs with **Submit to Jira**, then add them with
+   `npm run jira`.
+
+## What it does
+
+- **Fast time entry.** Type `9`, `930` or `5p` and Tab through the day, or pick from a list of
+  15-minute slots. An end of `00:00` means midnight at the end of that day, so
+  `22:45 – 00:00` is 1.25h.
+- **Ticket hours from your notes.** Lines like `- IMAN-9500 (08:30–09:00): Write Guide` are
+  totalled per ticket and per day.
+- **Unaccounted time.** Worked time that no ticket line covers is shown as a box per gap.
+- **Holiday flags.** A past weekday with no daily note is marked **No note**, as is a weekend
+  day with hours and no note.
+- **Undo and redo** for every edit, from the keyboard, the menu or the Changes panel.
+- **Jira worklogs.** One worklog per ticket per day, as a dry run by default. It is safe to run
+  twice, and it never edits or deletes a worklog.
+- **Local storage.** Hours are saved automatically to a SQLite file in the app's data folder.
+
+## Jira worklogs in brief
 
 ```sh
-npm run rebuild
+npm run jira -- --offline                                    # check this week's notes; no Jira calls
+npm run jira                                                 # dry run: reads Jira, writes nothing
+npm run jira -- --from 2026-12-14 --to 2026-12-20 --submit   # add the missing worklogs
 ```
 
-The script runs the renderer build and then packages Electron for macOS as a ZIP. The artifact is written to `release/Time Log-<version>-<architecture>-mac.zip` (for example, `release/Time Log-0.1.0-arm64-mac.zip`). `npm run package:mac` remains available as an alias. Packaging requires the project dependencies to be installed with `npm install` first.
+The command needs `JIRA_BASE_URL`, `JIRA_EMAIL` and `JIRA_API_TOKEN` in the environment. Keep
+the token in the macOS keychain, never in a file. It stops and sends nothing if any note in the
+range has a ticket line it cannot read exactly. Setup, the rules and the statuses are in
+[Jira worklogs](docs/jira-worklogs.md).
 
-## Current workflow
+## Documentation
 
-1. Select the Obsidian daily-notes folder with **Notes Directory**. The path is saved locally and can be changed by choosing another folder. The app reads files matching `YYYY-MM-DD.md` for the selected week.
-2. Choose a date in the **Week of** control. It always snaps to Monday and displays Monday through Sunday; weekend hours are disabled.
-3. Type each span's start and end times (see **Entering time** below).
-4. Review and copy the draft summary.
-5. Optionally **Import** or **Export** hours (see **Import and export** below).
-
-The app is a single-user local desktop tool. The draft includes imported note contents and follows the `/time-log` output sections, but it does not allocate note items to ticket time yet. Review and complete allocations and assumptions using the global Claude `/time-log` skill before treating it as a timesheet. The skill is not bundled with this app and is not invoked automatically.
-
-Folder selection happens in Electron's main process. The selected folder path is stored in Electron's local user data, and note contents are read from that directory through the preload bridge.
-
-## Entering time
-
-Start and end fields are plain text boxes, so you can type and Tab straight through a day. Times are normalized to 24-hour `HH:MM` when you leave the field or press Enter; Escape discards what you typed.
-
-| Typed | Becomes |
+| Page | Covers |
 | --- | --- |
-| `9`, `09`, `9:00` | `09:00` |
-| `930`, `0930`, `9:30` | `09:30` |
-| `1415` | `14:15` |
-| `9a`, `9am` | `09:00` |
-| `5p`, `5 pm`, `12:30pm` | `17:00`, `17:00`, `12:30` |
-| `12a` / `12p` | `00:00` / `12:00` |
+| [User guide](docs/user-guide.md) | Entering time, placeholders, the **No note** flag, the review panel, undo, import and export |
+| [Daily note format](docs/note-format.md) | Which lines are read, and how the lenient review panel differs from the strict Jira planner |
+| [Jira worklogs](docs/jira-worklogs.md) | Setup, options, statuses, time zones, safety and troubleshooting |
+| [Data storage](docs/data-storage.md) | What is saved, where, the database schema, backups |
+| [Architecture](docs/architecture.md) | Processes, the IPC bridge, the source layout and how data moves |
+| [Development](docs/development.md) | Commands, environment variables, packaging, tests and how to make a change |
+| [Git conventions](GIT_COMMITS.md) | Commit messages, branch names, pull request titles and version bumps for this repo |
+| [Changelog](CHANGELOG.md) | What changed in each version |
 
-Bare numbers are 24-hour (`5` is `05:00`; type `5p` for the afternoon). Unrecognized text snaps back to the previous value, as do edits that would make a span end before it starts or overlap its neighbour.
+## Data
 
-## Navigation and layout
-
-- Clicking a day in the left sidebar opens its week, scrolls to that day, highlights it briefly, and focuses its first time field so you can start typing.
-- The **Changes** panel on the right collapses to a slim rail with the panel's hide/show button. The choice is remembered between launches (browser `localStorage`).
-
-## Import and export
-
-**Export** saves your hours with a native save dialog in the chosen format; **Import** opens a file and loads it. Both only handle days you have edited, like the saved data file (untouched `08:30-17:30` placeholders are not exported).
-
-| Format | Export | Import |
-| --- | --- | --- |
-| CSV | `date,start,end,hours` with one row per span | Needs `date`, `start`, `end` columns (any order, extra columns ignored); headerless files are read as date, start, end |
-| Markdown | A `# Time Log` table of `Date / Start / End / Hours` | That table, or a copied draft from this app (`*2026-10-19*` ... `**8.00h worked (09:00-17:00)**`) |
-| JSON | `{ "version": 1, "days": { "2026-10-19": [{ "start", "end" }] } }` | The same shape, or a bare `days` object |
-
-- Imported times may use the shorthand above (`9`, `5p`). Rows with an invalid date, an unreadable time, or an end at or before the start are skipped.
-- Importing **replaces** every day present in the file; other days are untouched. Each replaced day is one entry in the Changes panel, so an import can be undone day by day.
-- Files over 5 MB are rejected. The format is chosen by file extension, falling back to the contents.
-
-## Data storage
-
-Worked spans are saved automatically to a local SQLite database in Electron's user data directory (on macOS, `~/Library/Application Support/Time Log/spans.db`), next to `notes-directory.json`. It uses Node's built-in `node:sqlite`, so there is no server, Docker container or native module to install. Nothing leaves your machine, and your Obsidian notes are never written to.
-
-```sql
-CREATE TABLE spans (
-  date TEXT NOT NULL,          -- 2026-10-19
-  position INTEGER NOT NULL,   -- order within the day
-  id TEXT NOT NULL,
-  start_time TEXT NOT NULL,    -- 09:00 (blank for a cleared span)
-  end_time TEXT NOT NULL,
-  PRIMARY KEY (date, position)
-) WITHOUT ROWID;
-```
-
-- **Only edited days are saved.** Days still showing the placeholder `08:30-17:30` weekday default are omitted, so reloading never mistakes a placeholder for real data.
-- **When it saves.** About 300 ms after your last edit, and again when the window hides or closes. Saving is disabled until the file has loaded successfully, so a failed read can't overwrite existing data.
-- **Safe writes.** Each save replaces the table contents in a single transaction, so a crash can't leave a half-saved week.
-- **Corrupt or newer-version databases** are moved aside to `spans.db.corrupt-<timestamp>` and the app starts empty. Individual malformed days or spans are dropped on save.
-- **Upgrading from `spans.json`.** On the first launch with no database, an existing `spans.json` is imported and renamed to `spans.json.migrated` as a backup. It is never re-imported.
-- **Undo/redo history is not saved.** It resets on each launch.
-- **Backups and inspection.** Copy `spans.db` while the app is closed, or open it with `sqlite3 spans.db`. Use Export for a portable text copy.
-- **Use a different location.** Set `TIME_LOG_USER_DATA` to a directory before launching to keep all local data (spans and notes folder) there. The e2e tests use this to stay isolated from your real data. `TIME_LOG_USE_DIST=1` makes an unpackaged Electron load the built `dist/` instead of the Vite dev server.
+Worked spans are saved to `spans.db`, a SQLite database in Electron's user data folder (on
+macOS, `~/Library/Application Support/Time Log/`), next to `notes-directory.json`. Only days
+you have edited are stored, and only their times. Set `TIME_LOG_USER_DATA` to keep the data
+somewhere else. Details are in [Data storage](docs/data-storage.md).
 
 ## Testing
 
 ```sh
 npm test              # unit + integration (Vitest)
-npm run test:unit     # src/lib and electron/spans-store only
+npm run test:unit     # unit tests only
 npm run test:e2e      # builds the renderer and drives the real Electron app (Playwright)
 npm run test:all
 ```
 
-- **Unit** (`tests/unit`) — pure logic: time parsing and typed-time shorthand, import/export formats, dates, span rules and undo/redo transitions, grouping, change detection, and the SQLite spans store, including the `spans.json` import (against a temp directory).
-- **Integration** (`tests/integration`) — React hooks and the full `App` in jsdom with a fake `window.timeLog` bridge, plus the IPC handlers (spans, notes, import/export dialogs) in `electron/main.cjs` against a mocked Electron.
-- **E2E** (`tests/e2e`) — launches Electron with a throwaway `TIME_LOG_USER_DATA`, edits hours (including typed shorthand), restarts the app, and checks the data came back.
+No test can reach a real Jira site: the Jira code takes its `fetch` as an argument, tests pass
+an in-memory Jira, and the test setup makes any real network call throw. See
+[Development](docs/development.md#tests).
 
 ## Structure
 
-- `electron/main.cjs` — Electron window, secure file-picker IPC, and import/export dialogs
-- `electron/spans-store.cjs` — SQLite persistence for worked spans
-- `electron/preload.cjs` — context-isolated renderer API
-- `src/ui` — React interface
-- `src/lib/time-log.js` — time parsing and draft formatting
-- `src/lib/time-entry.js` — typed-time shorthand parser
-- `src/lib/exchange.js` — CSV / Markdown / JSON import and export
-- `src/lib/persistence.js` — decides which days are worth saving
-- `src/ui/hooks/useSpanStorage.js` — load on mount, debounced save
+| Path | Contents |
+| --- | --- |
+| `electron/` | Main process: window, menus, file dialogs, notes folder reading, and the SQLite span store |
+| `src/ui/` | The React interface: components and hooks |
+| `src/lib/` | Pure logic shared by the app, the command and the tests |
+| `cli/` | The `npm run jira` command and its Jira client |
+| `tests/` | Unit, integration and end-to-end tests, and the fake Jira |
+| `docs/` | The documentation listed above |
+
+A file-by-file map is in [Architecture](docs/architecture.md#source-layout).
+
+## Contributing
+
+Commits use `TYPE: Message in Title Case`, branch names are lowercase kebab-case, and no
+ticket is needed. Every change that lands on `main` bumps the version and adds an entry to
+[CHANGELOG.md](CHANGELOG.md). See [GIT_COMMITS.md](GIT_COMMITS.md).

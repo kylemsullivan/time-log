@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { dayLabel } from '../../lib/dates.js';
+import { MIDNIGHT } from '../../lib/time-log.js';
 import { applyToRows, blankSpan, defaultRows, EMPTY_ROWS, isValidEdit, makeId, sameField } from '../../lib/spans.js';
 
 const HISTORY_LIMIT = 150;
@@ -65,7 +66,9 @@ export function useSpanHistory(initialSpans) {
 
   const addSpan = useCallback((date) => {
     const rows = latest.current.spansByDate[date] || EMPTY_ROWS;
-    recordAction({ kind: 'insert', date, span: blankSpan(rows.at(-1)?.end || '', ''), index: rows.length }, `${dayLabel(date)} · added span`);
+    // A new span starts where the last one ended, unless that was midnight: nothing fits after it.
+    const lastEnd = rows.at(-1)?.end || '';
+    recordAction({ kind: 'insert', date, span: blankSpan(lastEnd === MIDNIGHT ? '' : lastEnd, ''), index: rows.length }, `${dayLabel(date)} · added span`);
   }, [recordAction]);
 
   const removeSpan = useCallback((date, span) => {

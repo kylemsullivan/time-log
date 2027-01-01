@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDraft, draftSections, formatDuration, isQuarterHourTime, parseWorkSpans, ticketHours, toMinutes, unaccountedSpans } from '../../src/lib/time-log.js';
+import { createDraft, draftSections, formatDuration, isQuarterHourTime, noteLines, parseWorkSpans, ticketHours, toMinutes, unaccountedSpans } from '../../src/lib/time-log.js';
 
 describe('time parsing', () => {
   it('converts HH:MM to minutes', () => {
@@ -135,5 +135,58 @@ describe('ticketHours with repeated or overlapping ranges', () => {
     expect(ticketHours('- IMAN-9282 (16:45–18:30, 16:45–18:30): Fix')).toEqual([{ ticket: 'IMAN-9282', minutes: 105 }]);
     expect(ticketHours('- IMAN-1 (09:00–10:00)\n- IMAN-1 (09:30–10:30)')).toEqual([{ ticket: 'IMAN-1', minutes: 90 }]);
     expect(ticketHours('- IMAN-1 (09:00–10:00)\n- IMAN-2 (09:00–10:00)').map((item) => item.minutes)).toEqual([60, 60]);
+  });
+});
+
+describe('ticket ranges that run past midnight', () => {
+  it('counts a range ending at midnight, and one ending after it', () => {
+    expect(ticketHours('- IMAN-9500 (22:45–00:00): Analyze')).toEqual([{ ticket: 'IMAN-9500', minutes: 75 }]);
+    expect(ticketHours('- IMAN-9500 (22:45–24:00): Analyze')).toEqual([{ ticket: 'IMAN-9500', minutes: 75 }]);
+    expect(ticketHours('- IMAN-1 (23:30–00:30): Late')).toEqual([{ ticket: 'IMAN-1', minutes: 60 }]);
+  });
+
+  it('adds a late range to the same ticket\'s earlier ones without merging them', () => {
+    expect(ticketHours('- IMAN-9500 (00:00–01:00, 08:30–09:00, 22:45–00:00): Analyze')).toEqual([{ ticket: 'IMAN-9500', minutes: 60 + 30 + 75 }]);
+  });
+
+  it('still ignores a range with the same start and end', () => {
+    expect(ticketHours('- IMAN-1 (09:00–09:00): Nothing')).toEqual([]);
+  });
+
+  it('covers worked time up to midnight', () => {
+    expect(unaccountedSpans([{ start: '22:00', end: '23:45' }], '- IMAN-1 (22:45–00:00): Late')).toEqual([{ start: '22:00', end: '22:45', minutes: 45 }]);
+  });
+});
+
+describe('notes with CRLF line endings or a byte-order mark', () => {
+  const lines = ['# Tasks', '', '- IMAN-1 (09:00–10:00): A', '- Standup (10:00–10:15)', '- IMAN-2 (10:15–10:45): B', ''];
+
+  it('reads ticket hours from a CRLF file', () => {
+    expect(ticketHours(lines.join('\r\n'))).toEqual([{ ticket: 'IMAN-1', minutes: 60 }, { ticket: 'IMAN-2', minutes: 30 }]);
+  });
+
+  it('reads a first-line ticket after a byte-order mark', () => {
+    expect(ticketHours('\uFEFF- IMAN-1 (09:00–10:00): A')).toEqual([{ ticket: 'IMAN-1', minutes: 60 }]);
+    expect(noteLines('\uFEFFa\r\nb\nc')).toEqual(['a', 'b', 'c']);
+  });
+
+  it('finds unaccounted time in a CRLF file', () => {
+    expect(unaccountedSpans([{ start: '09:00', end: '11:00' }], lines.join('\r\n'))).toEqual([
+      { start: '10:00', end: '10:15', minutes: 15 },
+      { start: '10:45', end: '11:00', minutes: 15 },
+    ]);
+  });
+});
+
+describe('worked spans that end at midnight', () => {
+  const worked = [{ start: '10:15', end: '11:45' }, { start: '22:45', end: '00:00' }];
+
+  it('counts the time up to midnight as covered by a ticket range that reaches it', () => {
+    expect(unaccountedSpans(worked, '- IMAN-1 (10:15–11:45)\n- IMAN-9500 (22:45–00:00)')).toEqual([]);
+  });
+
+  it('reports an uncovered stretch up to midnight as ending at 00:00', () => {
+    expect(unaccountedSpans(worked, '- IMAN-1 (10:15–11:45)\n- IMAN-9500 (22:45–23:15)')).toEqual([{ start: '23:15', end: '00:00', minutes: 45 }]);
+    expect(unaccountedSpans(worked)).toEqual([{ start: '10:15', end: '11:45', minutes: 90 }, { start: '22:45', end: '00:00', minutes: 75 }]);
   });
 });

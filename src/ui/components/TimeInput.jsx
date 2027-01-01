@@ -1,18 +1,24 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseTime } from '../../lib/time-entry.js';
-import { formatDuration, toMinutes } from '../../lib/time-log.js';
+import { endMinutes, formatDuration, MIDNIGHT, toMinutes } from '../../lib/time-log.js';
 
 export const STEP_MINUTES = 15;
 const DEFAULT_ANCHOR = 9 * 60;
 const LIST_ROOM_PX = 250;
 const pad = (value) => String(value).padStart(2, '0');
-const toTime = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-const SLOTS = Array.from({ length: (24 * 60) / STEP_MINUTES }, (_, index) => index * STEP_MINUTES);
+const DAY_MINUTES = 24 * 60;
+const toTime = (minutes) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`; // 1440 reads 00:00
+const SLOTS = Array.from({ length: DAY_MINUTES / STEP_MINUTES }, (_, index) => index * STEP_MINUTES);
+// An end field swaps the first slot (the start of the day) for the last one: midnight, the end of the day.
+const END_SLOTS = [...SLOTS.slice(1), DAY_MINUTES];
 
-function rangeMessage(parsed, min, max) {
+// In an end field "24:00" is another way to type midnight.
+const parseTyped = (text, endOfDay) => (endOfDay && /^24(?::?00)?$/.test(String(text).trim()) ? MIDNIGHT : parseTime(text));
+
+function rangeMessage(parsed, min, max, minutesOf) {
   if (parsed === null) return 'Not a time. Try 9, 930, 5p or 17:15.';
   if (!parsed) return '';
-  const minutes = toMinutes(parsed);
+  const minutes = minutesOf(parsed);
   if (min !== null && minutes < min) return `Must be ${toTime(min)} or later.`;
   if (max !== null && minutes > max) return `Must be ${toTime(max)} or earlier.`;
   return '';
@@ -21,8 +27,9 @@ function rangeMessage(parsed, min, max) {
 // A 24h time field: type a time ("9", "930", "5p", "17:15") or pick a 15-minute slot from the list.
 // `min`/`max` (minutes, inclusive) limit the slots and typed values; `from` (minutes) makes each slot show
 // its duration from that point, which is how the end field shows the span length. Commits a normalized
-// HH:MM on blur or Enter; invalid or out-of-range text snaps back to the current value.
-function TimeInput({ value, label, onCommit, min = null, max = null, from = null }) {
+// HH:MM on blur or Enter; invalid or out-of-range text snaps back to the current value. `endOfDay` marks an
+// end field, where 00:00 means midnight at the end of the day: it is the last slot, not the first.
+function TimeInput({ value, label, onCommit, min = null, max = null, from = null, endOfDay = false }) {
   const listId = useId();
   const inputRef = useRef(null);
   const wrapRef = useRef(null);
@@ -34,13 +41,14 @@ function TimeInput({ value, label, onCommit, min = null, max = null, from = null
   const [active, setActive] = useState(null);
 
   const slots = useMemo(
-    () => SLOTS.filter((slot) => (min === null || slot >= min) && (max === null || slot <= max)),
-    [min, max],
+    () => (endOfDay ? END_SLOTS : SLOTS).filter((slot) => (min === null || slot >= min) && (max === null || slot <= max)),
+    [min, max, endOfDay],
   );
-  const parsedDraft = draft === null ? undefined : parseTime(draft);
-  const message = draft === null ? '' : rangeMessage(parsedDraft, min, max);
-  const valueMinutes = value ? toMinutes(value) : null;
-  const typedMinutes = parsedDraft ? toMinutes(parsedDraft) : null;
+  const minutesOf = endOfDay ? endMinutes : toMinutes;
+  const parsedDraft = draft === null ? undefined : parseTyped(draft, endOfDay);
+  const message = draft === null ? '' : rangeMessage(parsedDraft, min, max, minutesOf);
+  const valueMinutes = value ? minutesOf(value) : null;
+  const typedMinutes = parsedDraft ? minutesOf(parsedDraft) : null;
   const target = active ?? typedMinutes ?? valueMinutes ?? Math.max(DEFAULT_ANCHOR, min ?? 0);
   const targetSlot = slots.find((slot) => slot >= target) ?? slots[slots.length - 1];
 
@@ -65,8 +73,8 @@ function TimeInput({ value, label, onCommit, min = null, max = null, from = null
   };
   const commitDraft = () => {
     if (draft === null) return;
-    const parsed = parseTime(draft);
-    if (parsed !== null && !rangeMessage(parsed, min, max)) commitValue(parsed);
+    const parsed = parseTyped(draft, endOfDay);
+    if (parsed !== null && !rangeMessage(parsed, min, max, minutesOf)) commitValue(parsed);
     else { setDraft(null); close(); }
   };
   const move = (step) => {

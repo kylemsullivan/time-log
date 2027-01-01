@@ -60,7 +60,7 @@ test('hours survive quitting and relaunching the app', async () => {
   await expect(page.getByLabel('Monday Span 1 Start Time')).toHaveValue('09:00');
   await expect(page.getByLabel('Monday Span 1 End Time')).toHaveValue('12:00');
   await expect(page.getByLabel('Monday Span 2 End Time')).toHaveValue('17:00');
-  await expect(page.locator('.week-stat strong')).toHaveText('44.00h'); // 8h edited Monday + four 9h placeholder weekdays
+  await expect(page.locator('.week-strip .week-stat strong')).toHaveText('44.00h'); // 8h edited Monday + four 9h placeholder weekdays
   await app.close();
 });
 
@@ -68,7 +68,7 @@ test('a fresh install stores no spans until hours are edited', async () => {
   const { app, page } = await launch();
   await page.waitForTimeout(800);
   expect((await readSpansOrEmpty()).days).toEqual({});
-  await expect(page.locator('.week-stat strong')).toHaveText('45.00h'); // five default 9h weekdays
+  await expect(page.locator('.week-strip .week-stat strong')).toHaveText('45.00h'); // five default 9h weekdays
   await app.close();
 });
 

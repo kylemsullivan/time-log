@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import App from '../../src/ui/App.jsx';
 import { dayLabel, localISO, mondayOf, shiftDate } from '../../src/lib/dates.js';
 import { SAVE_DELAY_MS } from '../../src/ui/hooks/useSpanStorage.js';
@@ -137,6 +137,50 @@ describe('App typed time entry', () => {
     expect(input('Monday Span 1 Start Time')).toHaveValue('09:00');
     expect(input('Monday Span 1 End Time')).toHaveValue('17:00');
     expect(screen.getAllByText('8.00h').length).toBeGreaterThan(0);
+  });
+
+  it('lets a span end at midnight, typed or picked from the list', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    const endOptions = () => within(screen.getByRole('listbox', { name: 'Monday Span 1 End Time Options' })).getAllByRole('option');
+    setTime('Monday Span 1 End Time', '24:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('00:00');
+    setTime('Monday Span 1 Start Time', '22:45');
+    expect(input('Monday Span 1 Start Time')).toHaveValue('22:45');
+    expect(screen.getAllByText('1.25h').length).toBeGreaterThan(0);
+
+    // The end list finishes with midnight and shows the length to it; the first slot of the day is not offered.
+    fireEvent.focus(input('Monday Span 1 End Time'));
+    const options = endOptions();
+    expect(options.at(-1)).toHaveTextContent('00:001.25h');
+    expect(options.at(-1)).toHaveAttribute('aria-selected', 'true');
+    expect(options[0]).toHaveTextContent('23:000.25h');
+
+    setTime('Monday Span 1 End Time', '23:00');
+    expect(input('Monday Span 1 End Time')).toHaveValue('23:00');
+    fireEvent.focus(input('Monday Span 1 End Time'));
+    fireEvent.click(endOptions().at(-1));
+    expect(input('Monday Span 1 End Time')).toHaveValue('00:00');
+    await settle();
+    expect(window.timeLog.disk.days[mondayDate()].map(({ start, end }) => `${start}-${end}`)).toEqual(['22:45-00:00']);
+
+    // A second span cannot start after one that runs to midnight.
+    fireEvent.click(screen.getByLabelText('Add Monday Span'));
+    expect(input('Monday Span 2 Start Time')).toHaveValue('');
+    fireEvent.focus(input('Monday Span 2 Start Time'));
+    expect(screen.getByText('No times available')).toBeInTheDocument();
+  });
+
+  it('still reads 00:00 in a start field as the start of the day', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    setTime('Monday Span 1 Start Time', '0');
+    expect(input('Monday Span 1 Start Time')).toHaveValue('00:00');
+    expect(screen.getAllByText('17.50h').length).toBeGreaterThan(0);
+    setTime('Monday Span 1 Start Time', '24:00'); // not a start time
+    expect(input('Monday Span 1 Start Time')).toHaveValue('00:00');
   });
 
   it('keeps showing what you typed until you leave the field, then reverts invalid text', async () => {
@@ -306,5 +350,110 @@ describe('App tracked total', () => {
     await settle();
     expect(screen.getByText('TRACKED')).toBeInTheDocument();
     expect(screen.getByText('TRACKED').nextSibling).toHaveTextContent('0.00h');
+  });
+});
+
+describe('App Jira preview', () => {
+  const monday = mondayOf(localISO(new Date()));
+  const weekNotes = (lines) => [{ name: `${monday}.md`, path: `/vault/${monday}.md`, date: monday, content: ['# Tasks', '', ...lines, '', '# PRs'].join('\n') }];
+  const SAMPLE = ['- IMAN-9500 (00:00–01:00, 08:30–09:00): Analyze `code`, Video Tutorials', '- Standup (09:30–09:45)', '-'];
+
+  async function openModal(lines) {
+    window.timeLog = fakeBridge();
+    window.timeLog.getNotesDirectory.mockResolvedValue('/vault');
+    window.timeLog.readWeekNotes.mockResolvedValue(weekNotes(lines));
+    render(<App />);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit to Jira' }));
+    return screen.getByRole('dialog');
+  }
+
+  it('lists the calls for the week without sending anything', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const dialog = await openModal(SAMPLE);
+    expect(dialog).toHaveTextContent('Preview only. Nothing is sent to Jira from this window.');
+    expect(dialog).toHaveTextContent(`npm run jira -- --from ${monday} --to ${shiftDate(monday, 6)}`);
+    expect(screen.getByLabelText(`Worklogs for ${monday}`)).toHaveTextContent(/IMAN-9500.*1\.50h.*from 08:30.*Not a ticket.*Standup \(09:30–09:45\)/);
+    expect(dialog).toHaveTextContent('3 calls');
+
+    const calls = [...dialog.querySelectorAll('.jira-call pre')].map((pre) => pre.textContent);
+    expect(calls.map((text) => text.split('\n')[0].split('?')[0])).toEqual([
+      'GET {JIRA_BASE_URL}/rest/api/3/myself',
+      'GET {JIRA_BASE_URL}/rest/api/3/issue/IMAN-9500/worklog',
+      'POST {JIRA_BASE_URL}/rest/api/3/issue/IMAN-9500/worklog',
+    ]);
+    expect(calls.every((text) => text.includes('Authorization: Basic <redacted>'))).toBe(true);
+    const body = JSON.parse(calls[2].slice(calls[2].indexOf('\n\n')));
+    expect(body.timeSpentSeconds).toBe(5400);
+    expect(body.started).toMatch(new RegExp(`^${monday}T08:30:00\\.000-0[45]00$`));
+    expect(body.comment.content[0].content).toEqual([{ type: 'text', text: 'Analyze ' }, { type: 'text', text: 'code', marks: [{ type: 'code' }] }, { type: 'text', text: ', Video Tutorials' }]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('copies one call or all of them, and closes on Escape', async () => {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const dialog = await openModal(SAMPLE);
+    fireEvent.click(screen.getByLabelText(`Copy ${monday} IMAN-9500: add worklog`));
+    expect(writeText.mock.calls[0][0]).toMatch(/^POST \{JIRA_BASE_URL\}\/rest\/api\/3\/issue\/IMAN-9500\/worklog\n/);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy All' }));
+    expect(writeText.mock.calls[1][0].match(/^# /gm)).toHaveLength(3);
+    expect(dialog).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows note problems instead of calls', async () => {
+    const dialog = await openModal(['- IMAN-22 (17:15–?)', '- IMAN-1 (09:00–10:00): Fine']);
+    expect(screen.getByRole('alert')).toHaveTextContent('Fix this line first.');
+    expect(screen.getByRole('alert')).toHaveTextContent(`/vault/${monday}.md:3: IMAN-22 has no usable time`);
+    expect(dialog.querySelectorAll('.jira-call')).toHaveLength(0);
+    expect(dialog).not.toHaveTextContent(/\d+ calls/);
+  });
+
+  it('says so when the week has no ticket time', async () => {
+    const dialog = await openModal(['- Standup (09:30–09:45)']);
+    expect(dialog).toHaveTextContent("No ticket lines with time in this week's notes.");
+    expect(dialog).toHaveTextContent('Not a ticket');
+    expect(dialog.querySelectorAll('.jira-call')).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText('Close'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('App days without a note', () => {
+  const lastMonday = shiftDate(mondayOf(localISO(new Date())), -7);
+  const openLastWeek = async () => { fireEvent.click(document.querySelector('.week-arrow')); await settle(); };
+  const flags = () => screen.queryAllByText('No note');
+
+  it('flags past weekdays with no daily note, and weekend days with hours and no note', async () => {
+    window.timeLog = fakeBridge({ [shiftDate(lastMonday, 5)]: [{ id: 'sat', start: '10:00', end: '11:00' }] });
+    window.timeLog.getNotesDirectory.mockResolvedValue('/vault');
+    window.timeLog.listNoteDates.mockResolvedValue([lastMonday]);
+    render(<App />);
+    await settle();
+    await openLastWeek();
+
+    // Monday has a note. Tuesday to Friday show placeholder hours, Saturday has entered hours, Sunday has none.
+    expect(flags()).toHaveLength(5);
+    const row = (offset) => document.getElementById(`hours-${shiftDate(lastMonday, offset)}`);
+    expect(within(row(0)).queryByText('No note')).toBeNull();
+    expect(within(row(1)).getByText('No note')).toHaveAttribute('title', expect.stringMatching(/placeholder hours\. A holiday\?/));
+    expect(within(row(5)).getByText('No note')).toHaveAttribute('title', 'No daily note for Saturday.');
+    expect(within(row(6)).queryByText('No note')).toBeNull();
+    expect(screen.getByTitle(`Go To ${dayLabel(shiftDate(lastMonday, 1))} (No Daily Note)`)).toHaveTextContent('no note9.00h');
+
+    // A cleared weekday keeps its flag (it still has no note), but the warning about placeholder hours goes.
+    fireEvent.click(screen.getByLabelText('Delete Tuesday Span 1'));
+    expect(within(row(1)).getByText('No note')).toHaveAttribute('title', 'No daily note for Tuesday. A holiday?');
+    expect(flags()).toHaveLength(5);
+  });
+
+  it('flags nothing when no notes folder is set', async () => {
+    window.timeLog = fakeBridge();
+    render(<App />);
+    await settle();
+    await openLastWeek();
+    expect(flags()).toHaveLength(0);
   });
 });

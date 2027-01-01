@@ -52,6 +52,19 @@ describe('import parsing', () => {
     const csv = 'date,start,end\nnot-a-date,09:00,10:00\n2026-10-19,10:00,09:00\n2026-10-19,xx,11:00\n2026-10-19,08:00,09:00\n';
     expect(parseImport(csv, 'x.csv')).toEqual({ days: { '2026-10-19': [{ start: '08:00', end: '09:00' }] }, spanCount: 1 });
   });
+  it('reads an end of 00:00 or 24:00 as midnight at the end of the day', () => {
+    const csv = 'date,start,end\n2026-12-14,22:45,00:00\n2026-12-15,22:00,24:00\n';
+    expect(parseImport(csv, 'x.csv').days).toEqual({ '2026-12-14': [{ start: '22:45', end: '00:00' }], '2026-12-15': [{ start: '22:00', end: '00:00' }] });
+  });
+  it('exports a span that ends at midnight with its real length and reads it back', () => {
+    const late = { '2026-12-14': [{ id: 'a', start: '10:15', end: '11:45' }, { id: 'b', start: '22:45', end: '00:00' }] };
+    const expected = { '2026-12-14': [{ start: '10:15', end: '11:45' }, { start: '22:45', end: '00:00' }] };
+    expect(EXPORT_FORMATS.csv.serialize(late)).toBe('date,start,end,hours\n2026-12-14,10:15,11:45,1.50\n2026-12-14,22:45,00:00,1.25\n');
+    for (const format of ['csv', 'md', 'json']) expect(parseImport(EXPORT_FORMATS[format].serialize(late), `x.${format}`).days).toEqual(expected);
+    const draft = createDraft([], [{ date: '2026-12-14', spans: [{ start: '22:45', end: '00:00', minutes: 75 }] }]);
+    expect(draft).toContain('**1.25h worked (22:45-00:00)**');
+    expect(parseImport(draft, 'draft.md').days).toEqual({ '2026-12-14': [{ start: '22:45', end: '00:00' }] });
+  });
   it('throws when nothing usable is found or the JSON is broken', () => {
     expect(() => parseImport('hello', 'x.csv')).toThrow(/No time spans found/);
     expect(() => parseImport('{ nope', 'x.json')).toThrow(/could not be read/);

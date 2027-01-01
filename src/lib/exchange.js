@@ -1,5 +1,6 @@
 import { parseTime } from './time-entry.js';
 import { spanMinutes } from './spans.js';
+import { endMinutes, MIDNIGHT, toMinutes } from './time-log.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const hoursOf = (span) => (spanMinutes(span) / 60).toFixed(2);
@@ -35,14 +36,15 @@ export const EXPORT_FORMATS = {
   json: { label: 'JSON', extension: 'json', serialize: toJson },
 };
 
-// Collects { date: [{ start, end }] }, ignoring spans that aren't valid ordered times.
+// Collects { date: [{ start, end }] }, ignoring spans that aren't valid ordered times. An end of 00:00
+// (or 24:00) is midnight at the end of the day.
 function collector() {
   const days = {};
   return {
     add(date, start, end) {
       const from = parseTime(start);
-      const to = parseTime(end);
-      if (!DATE.test(date) || !from || !to || from >= to) return;
+      const to = String(end ?? '').trim() === '24:00' ? MIDNIGHT : parseTime(end);
+      if (!DATE.test(date) || !from || !to || toMinutes(from) >= endMinutes(to)) return;
       (days[date] ??= []).push({ start: from, end: to });
     },
     days,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyToRows, blankSpan, defaultRows, isValidEdit, sameField, spanMinutes, totalFor } from '../../src/lib/spans.js';
+import { applyToRows, blankSpan, datesWithoutNotes, defaultRows, isValidEdit, sameField, spanMinutes, totalFor } from '../../src/lib/spans.js';
 
 const span = (id, start, end) => ({ id, start, end });
 
@@ -8,6 +8,12 @@ describe('span math', () => {
     expect(spanMinutes(span('a', '09:00', '10:30'))).toBe(90);
     expect(spanMinutes(span('a', '09:00', ''))).toBe(0);
     expect(spanMinutes(span('a', '10:00', '09:00'))).toBe(0);
+  });
+
+  it('reads an end of 00:00 as midnight at the end of the day', () => {
+    expect(spanMinutes(span('a', '22:45', '00:00'))).toBe(75);
+    expect(spanMinutes(span('a', '00:00', '01:00'))).toBe(60); // a start of 00:00 is still the start of the day
+    expect(totalFor([span('a', '10:15', '11:45'), span('b', '22:45', '00:00')])).toBe(165);
   });
 
   it('totals a day', () => {
@@ -35,6 +41,18 @@ describe('isValidEdit', () => {
   it('rejects overlap with the previous span', () => { expect(isValidEdit(rows, rows[1], 'start', '09:30')).toBe(false); });
   it('rejects overlap with the next span', () => { expect(isValidEdit(rows, rows[0], 'end', '11:30')).toBe(false); });
   it('accepts a valid change', () => { expect(isValidEdit(rows, rows[0], 'end', '10:45')).toBe(true); });
+
+  it('lets the last span end at midnight, but not one with a span after it', () => {
+    expect(isValidEdit(rows, rows[1], 'end', '00:00')).toBe(true);
+    expect(isValidEdit(rows, rows[0], 'end', '00:00')).toBe(false);
+  });
+  it('treats a span that ends at midnight as filling the rest of the day', () => {
+    const late = [span('a', '10:15', '11:45'), span('b', '22:45', '00:00')];
+    expect(isValidEdit(late, late[1], 'start', '23:45')).toBe(true);
+    expect(isValidEdit(late, late[1], 'start', '11:30')).toBe(false); // overlaps the span before it
+    const after = [...late, span('c', '', '')];
+    expect(isValidEdit(after, after[2], 'start', '23:30')).toBe(false); // nothing fits after midnight
+  });
 });
 
 describe('applyToRows', () => {
@@ -84,5 +102,24 @@ describe('applyToRows rows action', () => {
   it('swaps whole days forward and backward', () => {
     expect(applyToRows(action.previousRows, action, true)).toEqual(action.nextRows);
     expect(applyToRows(action.nextRows, action, false)).toEqual(action.previousRows);
+  });
+});
+
+describe('datesWithoutNotes', () => {
+  // Thu 24 (note), Fri 25 placeholder, Sat 26 empty, Sun 27 worked, Mon 28 (note), Tue 29 cleared, Mon Jan 4 placeholder.
+  const totals = { '2026-12-24': 120, '2026-12-25': 540, '2026-12-26': 0, '2026-12-27': 60, '2026-12-28': 540, '2026-12-29': 0, '2027-01-04': 540 };
+  const notes = ['2026-12-24', '2026-12-28'];
+
+  it('flags weekdays with no note, with or without hours, and weekend days that have hours', () => {
+    expect([...datesWithoutNotes(totals, notes, '2026-12-31')]).toEqual(['2026-12-25', '2026-12-27', '2026-12-29']);
+  });
+  it('leaves out empty weekend days and days that have not happened yet', () => {
+    const flagged = datesWithoutNotes(totals, notes, '2026-12-31');
+    expect(flagged.has('2026-12-26')).toBe(false); // a Saturday with no hours
+    expect(flagged.has('2027-01-04')).toBe(false); // in the future
+    expect(datesWithoutNotes(totals, notes, '2027-01-04').has('2027-01-04')).toBe(true);
+  });
+  it('flags nothing until the notes folder has listed its notes', () => {
+    expect(datesWithoutNotes(totals, [], '2026-12-31').size).toBe(0);
   });
 });

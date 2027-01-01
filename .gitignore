@@ -21,3 +21,7 @@ notes-directory.json
 time-log.csv
 time-log.md
 time-log.json
+
+# Jira credentials belong in environment variables (see docs/jira-worklogs.md), never in a file here.
+.env
+.env.*

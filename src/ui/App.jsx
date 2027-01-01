@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, FolderOpen } from 'lucide-react';
 import { draftSections, formatDuration } from '../lib/time-log.js';
 import { fullDate, localISO, mondayOf, shiftDate, weekDates } from '../lib/dates.js';
-import { defaultRows, EMPTY_ROWS, spanMinutes, totalFor } from '../lib/spans.js';
+import { datesWithoutNotes, defaultRows, EMPTY_ROWS, spanMinutes, totalFor } from '../lib/spans.js';
 import { groupDatesByYear } from '../lib/grouping.js';
 import { EXPORT_FORMATS, parseImport } from '../lib/exchange.js';
 import { editedDays } from '../lib/persistence.js';
@@ -15,6 +15,7 @@ import DayRow from './components/DayRow.jsx';
 import PreviewPanel from './components/PreviewPanel.jsx';
 import HistorySidebar from './components/HistorySidebar.jsx';
 import DataMenu from './components/DataMenu.jsx';
+import JiraModal from './components/JiraModal.jsx';
 
 const initialMonday = mondayOf(localISO(new Date()));
 const initialSpans = () => Object.fromEntries(weekDates(initialMonday).map((date, index) => [date, defaultRows(index)]));
@@ -32,6 +33,7 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(readHistoryOpen);
   const [highlightDate, setHighlightDate] = useState(null);
   const [notice, setNotice] = useState({ kind: '', text: '' });
+  const [jiraOpen, setJiraOpen] = useState(false);
   const datePickerRef = useRef(null);
   const highlightTimer = useRef(null);
   const latestSpans = useRef(spansByDate);
@@ -44,6 +46,8 @@ export default function App() {
   const dayTotals = useMemo(() => Object.fromEntries(Object.entries(spansByDate).map(([date, rows]) => [date, totalFor(rows)])), [spansByDate]);
   const years = useMemo(() => groupDatesByYear([...Object.keys(dayTotals).filter((date) => dayTotals[date] > 0), ...noteDates]), [dayTotals, noteDates]);
   const totalMinutes = dates.reduce((sum, date) => sum + (dayTotals[date] || 0), 0);
+  const today = localISO(new Date());
+  const noNoteDates = useMemo(() => datesWithoutNotes(dayTotals, noteDates, today), [dayTotals, noteDates, today]);
   const workDays = useMemo(() => dates.map((date) => ({
     date,
     spans: (spansByDate[date] || EMPTY_ROWS).map((span) => ({ ...span, minutes: spanMinutes(span) })).filter((span) => span.minutes > 0),
@@ -91,13 +95,15 @@ export default function App() {
       if (saved) setNotice({ kind: 'info', text: `Exported to ${saved.path}.` });
     } catch (error) { setNotice({ kind: 'error', text: error.message || 'Could not export hours.' }); }
   }, []);
+  const openJira = useCallback(() => setJiraOpen(true), []);
+  const closeJira = useCallback(() => setJiraOpen(false), []);
   const openDatePicker = () => { const picker = datePickerRef.current; if (picker?.showPicker) picker.showPicker(); else picker?.focus(); };
 
   const previousWeek = `Week of ${fullDate(shiftDate(weekStart, -7))}`;
   const nextWeek = `Week of ${fullDate(shiftDate(weekStart, 7))}`;
 
   return <div className={`app-shell ${historyOpen ? '' : 'history-collapsed'}`}>
-    <Sidebar years={years} weekStart={weekStart} dayTotals={dayTotals} onSelectWeek={selectWeek} onGoToDate={goToDate} />
+    <Sidebar years={years} weekStart={weekStart} dayTotals={dayTotals} noNoteDates={noNoteDates} onSelectWeek={selectWeek} onGoToDate={goToDate} />
 
     <main className="main-content">
       <div className="content-wrap">
@@ -114,13 +120,14 @@ export default function App() {
         </div>
 
         <section className="panel hours-panel"><div className="panel-heading"><div className="panel-title"><div className="step">1</div><div><h2>Enter your worked hours</h2></div></div></div>
-          <div className="week-day-list">{dates.map((date, index) => <DayRow key={date} date={date} index={index} highlighted={highlightDate === date} rows={spansByDate[date] || EMPTY_ROWS} onUpdate={history.updateSpan} onAdd={history.addSpan} onRemove={history.removeSpan} />)}</div>
+          <div className="week-day-list">{dates.map((date, index) => <DayRow key={date} date={date} index={index} highlighted={highlightDate === date} noNote={noNoteDates.has(date)} rows={spansByDate[date] || EMPTY_ROWS} onUpdate={history.updateSpan} onAdd={history.addSpan} onRemove={history.removeSpan} />)}</div>
         </section>
 
-        <PreviewPanel sections={sections} onRefresh={refreshNotes} />
+        <PreviewPanel sections={sections} onRefresh={refreshNotes} onSubmit={openJira} />
       </div>
     </main>
 
     <HistorySidebar changeLog={history.changeLog} collapsed={!historyOpen} onToggle={toggleHistory} canUndo={history.canUndo} canRedo={history.canRedo} onUndo={undo} onRedo={redo} onUndoEntry={history.undoEntry} onRedoEntry={history.redoEntry} onRemove={history.removeChange} />
+    {jiraOpen && <JiraModal notes={notes} weekStart={weekStart} onClose={closeJira} />}
   </div>;
 }

@@ -28,8 +28,10 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { await fs.rm(userData, { recursive: true, force: true }); });
 
-test('Submit to Jira previews the calls for the week and sends nothing', async () => {
-  const app = await electron.launch({ args: [root], env: { ...process.env, TIME_LOG_USER_DATA: userData, TIME_LOG_USE_DIST: '1' } });
+// TIME_LOG_NO_KEYCHAIN keeps the real keychain out of the app, so this test cannot read or change a real
+// token, and with no token the app cannot send anything to Jira.
+test('Submit to Jira previews the week, opens Jira settings and sends nothing', async () => {
+  const app = await electron.launch({ args: [root], env: { ...process.env, TIME_LOG_USER_DATA: userData, TIME_LOG_USE_DIST: '1', TIME_LOG_NO_KEYCHAIN: '1' } });
   const page = await app.firstWindow();
   await page.getByRole('heading', { name: 'Time Log', exact: true }).waitFor();
 
@@ -43,7 +45,8 @@ test('Submit to Jira previews the calls for the week and sends nothing', async (
 
   await page.getByRole('button', { name: 'Submit to Jira' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Preview only. Nothing is sent to Jira from this window.');
+  await expect(dialog).toContainText('Preview: nothing is sent. This is what a run would add.');
+  await expect(dialog.getByRole('button', { name: 'Check Against Jira' })).toHaveCount(0);
   await expect(dialog).toContainText('5 calls');
   await expect(dialog.locator('.jira-call pre').first()).toContainText('GET {JIRA_BASE_URL}/rest/api/3/myself');
 
@@ -55,6 +58,23 @@ test('Submit to Jira previews the calls for the week and sends nothing', async (
   await expect(dialog).toContainText('Standup (09:30–09:45)');
 
   if (process.env.TIME_LOG_E2E_SCREENSHOT) await page.screenshot({ path: process.env.TIME_LOG_E2E_SCREENSHOT });
+
+  // Jira settings: the site and email are saved to the app's data folder. With no keychain the token box is
+  // off, so the app still has nothing it could sign in with and offers no check.
+  await dialog.getByRole('button', { name: 'Jira Settings' }).first().click();
+  await expect(dialog.getByLabel('API token')).toBeDisabled();
+  await dialog.getByLabel('Jira site').fill('http://fake-jira.example');
+  await dialog.getByLabel('Email').fill('me@example.com');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('The site address must start with https://');
+  await dialog.getByLabel('Jira site').fill('https://fake-jira.example');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Saved.');
+  expect(JSON.parse(await fs.readFile(path.join(userData, 'jira-settings.json'), 'utf8'))).toEqual({ baseUrl: 'https://fake-jira.example', email: 'me@example.com', noteZone: '', jiraZone: '' });
+  if (process.env.TIME_LOG_E2E_SCREENSHOT) await page.screenshot({ path: process.env.TIME_LOG_E2E_SCREENSHOT.replace(/(\.\w+)?$/, '-settings$1') });
+  await dialog.getByRole('button', { name: 'Back to Worklogs' }).click();
+  await expect(dialog.locator('.jira-call pre').first()).toContainText('GET https://fake-jira.example/rest/api/3/myself');
+  await expect(dialog.getByRole('button', { name: 'Check Against Jira' })).toHaveCount(0);
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

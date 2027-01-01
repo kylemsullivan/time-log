@@ -98,10 +98,13 @@ in the week strip.
 
 **Refresh** re-reads the notes folder. Use it after editing a note in Obsidian.
 
-**Submit to Jira** opens a preview of the Jira calls for the week. It sends nothing. See
-[Jira worklogs](jira-worklogs.md).
+**Submit to Jira** opens the week's Jira worklogs. It starts as a preview that sends nothing.
+Once you have entered your site, email and API token under the gear (**Jira Settings**), you
+can **Check Against Jira** to see what is already logged, then **Add** the worklogs that are
+missing. Nothing is added until you confirm, and existing worklogs are never edited or deleted.
+See [Jira worklogs](jira-worklogs.md#in-the-app).
 
-The panel is forgiving about how ticket time is written, and the Jira command is not. The
+The panel is forgiving about how ticket time is written, and the Jira planner is not. The
 differences are listed in [Daily note format](note-format.md).
 
 ## The sidebar

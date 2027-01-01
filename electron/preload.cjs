@@ -9,6 +9,17 @@ contextBridge.exposeInMainWorld('timeLog', {
   saveSpans: (days) => ipcRenderer.invoke('spans:save', days),
   exportFile: (file) => ipcRenderer.invoke('files:export', file),
   importFile: () => ipcRenderer.invoke('files:import'),
+  getJiraSettings: () => ipcRenderer.invoke('jira:get-settings'),
+  saveJiraSettings: (settings) => ipcRenderer.invoke('jira:save-settings', settings),
+  removeJiraToken: () => ipcRenderer.invoke('jira:remove-token'),
+  testJira: () => ipcRenderer.invoke('jira:test'),
+  checkJira: (week) => ipcRenderer.invoke('jira:check', week),
+  addJiraWorklogs: (run) => ipcRenderer.invoke('jira:add', run),
+  onJiraProgress: (callback) => {
+    const listener = (_event, item) => callback(item);
+    ipcRenderer.on('jira:progress', listener);
+    return () => ipcRenderer.removeListener('jira:progress', listener);
+  },
   onHistoryAction: (callback) => {
     const listener = (_event, action) => callback(action);
     ipcRenderer.on('history:action', listener);

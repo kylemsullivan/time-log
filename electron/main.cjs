@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage } = require('elec
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { createSpansStore } = require('./spans-store.cjs');
+const { registerJiraIpc } = require('./jira-ipc.cjs');
 
 // TIME_LOG_USE_DIST=1 loads the built renderer from dist/ instead of the Vite dev server (used by e2e tests).
 const isDev = !app.isPackaged && !process.env.TIME_LOG_USE_DIST;
@@ -123,6 +124,16 @@ const getSpansStore = () => (spansStore ??= createSpansStore(path.join(app.getPa
 
 ipcMain.handle('spans:load', () => getSpansStore().load());
 ipcMain.handle('spans:save', (_event, days) => getSpansStore().save(days));
+
+// Jira: settings, the check and the add (see jira-ipc.cjs). This is the only place the app is given the real
+// keychain and the real network. TIME_LOG_NO_KEYCHAIN=1 leaves the keychain out, which the end-to-end tests
+// use so that they can never read or change a real token.
+registerJiraIpc({
+  ipcMain,
+  userData: () => app.getPath('userData'),
+  exec: process.env.TIME_LOG_NO_KEYCHAIN ? undefined : (...args) => import('../src/jira/keychain.js').then((keychain) => keychain.systemExec(...args)),
+  fetch: (...args) => globalThis.fetch(...args),
+});
 
 app.whenReady().then(() => {
   if (isDev && process.platform === 'darwin' && app.dock) app.dock.setIcon(nativeImage.createFromPath(appIcon));

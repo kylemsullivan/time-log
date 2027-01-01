@@ -2,8 +2,9 @@ import { DateTime, IANAZone } from 'luxon';
 import { noteLines, TICKET_LINE, toMinutes } from './time-log.js';
 
 // Turns daily notes into Jira worklogs and the exact requests that would create them. Everything here is
-// pure: the CLI sends the requests, the app's modal only shows them. Unlike the review panel's lenient
-// ticketHours, this parser refuses anything it would have to guess at.
+// pure: src/jira sends the requests (for the command and the app's main process), and the app's window
+// shows them. Unlike the review panel's lenient ticketHours, this parser refuses anything it would have to
+// guess at.
 
 export const DEFAULT_NOTE_ZONE = 'America/Detroit';
 export const DEFAULT_JIRA_ZONE = 'America/Chicago';

@@ -33,7 +33,7 @@ function PreviewPanel({ sections, onRefresh, onSubmit }) {
   </div>;
 
   return <section className="panel preview-panel">
-    <div className="panel-heading preview-heading"><div className="panel-title"><div className="step">2</div><div><h2>Review your time logs</h2></div></div><div className="heading-stat"><div className="week-stat"><span>TRACKED</span><strong>{formatDuration(trackedMinutes)}</strong></div><button type="button" className="week-arrow refresh-button" title="Refresh" aria-label="Refresh" onClick={onRefresh}><RefreshCw size={15} /></button><button type="button" className="button primary" title="Preview The Jira Calls For This Week (Nothing Is Sent)" onClick={onSubmit}><Send size={14} /><span>Submit to Jira</span></button></div></div>
+    <div className="panel-heading preview-heading"><div className="panel-title"><div className="step">2</div><div><h2>Review your time logs</h2></div></div><div className="heading-stat"><div className="week-stat"><span>TRACKED</span><strong>{formatDuration(trackedMinutes)}</strong></div><button type="button" className="week-arrow refresh-button" title="Refresh" aria-label="Refresh" onClick={onRefresh}><RefreshCw size={15} /></button><button type="button" className="button primary" title="Review This Week's Jira Worklogs (Nothing Is Sent Until You Confirm)" onClick={onSubmit}><Send size={14} /><span>Submit to Jira</span></button></div></div>
     <div className="summary-preview">
       {sections.days.filter((day) => day.tickets.length).map((day) => <section className="summary-day" key={day.date}>
         <h3 className="summary-date">{fullDate(day.date)}</h3>

@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DateTime } from 'luxon';
 import { formatDuration } from '../src/lib/time-log.js';
-import { DEFAULT_JIRA_ZONE, DEFAULT_NOTE_ZONE, formatError, isValidZone, NOTE_FILE, planNotes, reconcile } from '../src/lib/worklogs.js';
-import { createJiraClient } from './jira-client.mjs';
+import { DEFAULT_JIRA_ZONE, DEFAULT_NOTE_ZONE, formatError, isValidZone } from '../src/lib/worklogs.js';
+import { createJiraClient } from '../src/jira/client.js';
+import { appSettingsSource, ENV_NAMES, envSource, keychainSource, readEnvFile, resolveFields } from '../src/jira/credentials.js';
+import { addMissing, checkPlan, countStatus, readPlan, SignInError } from '../src/jira/engine.js';
+import { createKeychain, KEYCHAIN_SERVICE, systemExec } from '../src/jira/keychain.js';
+import { appDataDirectory, SETTINGS_FILE } from '../src/jira/settings.js';
 
 // Submits the ticket time in Obsidian daily notes to Jira as worklogs. A dry run unless --submit is given.
+// This file is the command's options and its printing; the run itself is in src/jira, shared with the app.
 // Exit codes: 0 done, 1 something failed while talking to Jira, 2 the notes or the setup need fixing.
 
 const HELP = `Usage: npm run jira -- [folder] [options]
@@ -26,7 +30,10 @@ Prints the plan and sends nothing unless --submit is given.
   --jira-zone <zone>      Time zone of your Jira profile. Default: TIME_LOG_JIRA_ZONE or ${DEFAULT_JIRA_ZONE}.
   -h, --help              Show this help.
 
-Environment: JIRA_BASE_URL (https://your-site.atlassian.net), JIRA_EMAIL, JIRA_API_TOKEN.
+Jira settings. For each one, the first place that has it wins:
+  Site and email   JIRA_BASE_URL and JIRA_EMAIL in the shell, then in .env (copy .env.example to .env),
+                   then the Jira settings saved in the Time Log app.
+  API token        JIRA_API_TOKEN in the shell or .env, then the macOS keychain item "${KEYCHAIN_SERVICE}".
 Setup, note format and safety rules: docs/jira-worklogs.md and docs/note-format.md.`;
 
 const OPTIONS = {
@@ -40,33 +47,14 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h', default: false },
 };
 
-class UsageError extends Error {}
-
-// Where the Electron app keeps its settings, so the CLI can default to the same notes folder.
-function appDataDirectory(env) {
-  if (env.TIME_LOG_USER_DATA) return env.TIME_LOG_USER_DATA;
-  const home = env.HOME || os.homedir();
-  if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'Time Log');
-  if (process.platform === 'win32') return path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Time Log');
-  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'Time Log');
+// A problem with how the command was called (`usage`) or with its setup. Either way it exits with 2.
+class UsageError extends Error {
+  constructor(message, { usage = true } = {}) { super(message); this.usage = usage; }
 }
 
+// The notes folder chosen in the app, so the command can default to the same one.
 async function savedNotesDirectory(env) {
   try { return JSON.parse(await fs.readFile(path.join(appDataDirectory(env), 'notes-directory.json'), 'utf8')).directory || null; } catch { return null; }
-}
-
-// Dated notes in the range, from the folder and its subfolders (dot folders skipped, as in the app).
-async function findNotes(directory, from, to) {
-  const found = [];
-  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
-    const fullPath = path.join(directory, entry.name);
-    if (entry.isDirectory() && !entry.name.startsWith('.')) found.push(...await findNotes(fullPath, from, to));
-    else if (entry.isFile() && NOTE_FILE.test(entry.name)) {
-      const date = entry.name.slice(0, 10);
-      if (date >= from && date <= to) found.push({ date, name: entry.name, path: fullPath, content: await fs.readFile(fullPath, 'utf8') });
-    }
-  }
-  return found;
 }
 
 function readDate(value, flag) {
@@ -74,15 +62,17 @@ function readDate(value, flag) {
   return value;
 }
 
-async function readOptions(argv, env, now) {
+// `settings` are the values found in the shell, `.env` and the app's settings; an option given here wins.
+async function readOptions(argv, env, now, loadSettings) {
   let parsed;
   try { parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true }); } catch (error) { throw new UsageError(error.message); }
   const { values, positionals } = parsed;
   if (values.help) return { help: true };
   if (positionals.length > 1) throw new UsageError('Give one notes folder.');
   if (values.submit && values.offline) throw new UsageError('--submit and --offline cannot be used together.');
-  const noteZone = values['note-zone'] || env.TIME_LOG_NOTE_ZONE || DEFAULT_NOTE_ZONE;
-  const jiraZone = values['jira-zone'] || env.TIME_LOG_JIRA_ZONE || DEFAULT_JIRA_ZONE;
+  const settings = await loadSettings();
+  const noteZone = values['note-zone'] || settings.values.noteZone || DEFAULT_NOTE_ZONE;
+  const jiraZone = values['jira-zone'] || settings.values.jiraZone || DEFAULT_JIRA_ZONE;
   for (const zone of [noteZone, jiraZone]) if (!isValidZone(zone)) throw new UsageError(`Unknown time zone "${zone}". Use a name like America/Detroit.`);
   if (values.to && !values.from) throw new UsageError('Give --from along with --to.');
   const today = DateTime.fromMillis(now(), { zone: noteZone });
@@ -94,7 +84,7 @@ async function readOptions(argv, env, now) {
   if (to < from) throw new UsageError(`--to (${to}) is before --from (${from}).`);
   const notes = values.notes || positionals[0] || await savedNotesDirectory(env);
   if (!notes) throw new UsageError('No notes folder. Pass one, or choose it in the Time Log app first.');
-  return { ...values, notes: path.resolve(notes), from, to, noteZone, jiraZone };
+  return { ...values, notes: path.resolve(notes), from, to, noteZone, jiraZone, settings };
 }
 
 const hours = (seconds) => formatDuration(seconds / 60);
@@ -126,43 +116,48 @@ function printPlan(plan, items, print) {
   }
 }
 
-// Adds one worklog. If the request fails in a way where it may still have been saved, reads the ticket's
-// worklogs before deciding, so a retry can never double-log.
-export async function submitWorklog(worklog, { client, accountId, noteZone, sleep, attempts = 3 }) {
-  for (let attempt = 1; ; attempt += 1) {
-    try { await client.addWorklog(worklog); return { status: 'added' }; } catch (error) {
-      if (!error.uncertain) return { status: 'failed', detail: error.message };
-      let check;
-      try { check = reconcile(worklog, await client.listWorklogs(worklog), { accountId, noteZone }); } catch (readError) {
-        return { status: 'failed', detail: `${error.message}. Could not confirm whether it was saved (${readError.message}). Check Jira before running again.` };
-      }
-      if (check.status === 'skip') return { status: 'added', detail: `saved, confirmed after: ${error.message}` };
-      if (check.status === 'conflict') return { status: 'conflict', existingSeconds: check.existingSeconds };
-      if (attempt >= attempts) return { status: 'failed', detail: `${error.message} (after ${attempts} attempts; nothing was saved)` };
-      await sleep(1000 * 2 ** (attempt - 1));
-    }
-  }
-}
-
 const defaultSleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-export async function run({ argv = [], env = {}, print = console.log, printError = console.error, fetch = globalThis.fetch, sleep = defaultSleep, now = Date.now } = {}) {
+// What to do about each setting that is missing, in the order the variables are named.
+function setupHelp(missing, keychain) {
+  const lines = [];
+  const siteAndEmail = missing.filter((name) => name !== ENV_NAMES.token);
+  if (siteAndEmail.length) lines.push(`  ${siteAndEmail.join(', ')}: copy .env.example to .env and fill ${siteAndEmail.length === 1 ? 'it' : 'them'} in, or set ${siteAndEmail.length === 1 ? 'it' : 'them'} in the app's Jira settings.`);
+  if (missing.includes(ENV_NAMES.token)) {
+    lines.push(keychain?.available
+      ? `  ${ENV_NAMES.token}: store it in the keychain with  security add-generic-password -a "$USER" -s ${keychain.service} -w`
+      : `  ${ENV_NAMES.token}: set it in the shell or in .env. There is no macOS keychain here.`);
+  }
+  lines.push('  Details: docs/jira-worklogs.md');
+  return lines;
+}
+
+// `envFile`, `keychain` and `appSettings` are off unless given, so only the real command (below) reads a
+// `.env`, the keychain or the app's saved settings. Tests pass their own.
+export async function run({ argv = [], env = {}, print = console.log, printError = console.error, fetch = globalThis.fetch, sleep = defaultSleep, now = Date.now, envFile = null, keychain = null, appSettings = false } = {}) {
+  let sources = [];
+  const loadSettings = async () => {
+    let fileEnv = {};
+    if (envFile) { try { fileEnv = await readEnvFile(envFile); } catch (error) { throw new UsageError(error.message, { usage: false }); } }
+    sources = [envSource('the environment', env), envSource('.env', fileEnv)];
+    return resolveFields(['baseUrl', 'email', 'noteZone', 'jiraZone'], appSettings ? [...sources, appSettingsSource(path.join(appDataDirectory(env), SETTINGS_FILE))] : sources);
+  };
   let options;
-  try { options = await readOptions(argv, env, now); } catch (error) {
+  try { options = await readOptions(argv, env, now, loadSettings); } catch (error) {
     if (!(error instanceof UsageError)) throw error;
     printError(error.message);
-    printError('Run with --help for usage.');
+    if (error.usage) printError('Run with --help for usage.');
     return 2;
   }
   if (options.help) { print(HELP); return 0; }
-  const { noteZone, jiraZone } = options;
+  const { noteZone, jiraZone, settings } = options;
 
   let notes;
-  try { notes = await findNotes(options.notes, options.from, options.to); } catch (error) {
+  let plan;
+  try { ({ notes, plan } = await readPlan({ directory: options.notes, from: options.from, to: options.to, noteZone, jiraZone })); } catch (error) {
     printError(`Could not read the notes folder ${options.notes}: ${error.message}`);
     return 2;
   }
-  const plan = planNotes(notes, { noteZone, jiraZone });
   print(`Notes: ${options.notes}`);
   print(`Dates: ${options.from} to ${options.to} (${notes.length} note${notes.length === 1 ? '' : 's'}). Times are ${noteZone}; Jira profile is ${jiraZone}.`);
 
@@ -180,33 +175,40 @@ export async function run({ argv = [], env = {}, print = console.log, printError
     return 0;
   }
 
-  const missing = ['JIRA_BASE_URL', 'JIRA_EMAIL', 'JIRA_API_TOKEN'].filter((name) => !env[name]);
-  if (missing.length) {
-    printError(`Set ${missing.join(', ')} first (see docs/jira-worklogs.md), or use --offline to check the notes only.`);
-    return 2;
-  }
-  let client;
-  try { client = createJiraClient({ baseUrl: env.JIRA_BASE_URL, email: env.JIRA_EMAIL, token: env.JIRA_API_TOKEN, noteZone, fetch, sleep, now }); } catch (error) {
+  // The token is looked for last, and the keychain only when the shell and `.env` do not have it. While the
+  // site or the email is still missing, the keychain is asked whether it has a token, not for the token.
+  let token = { values: {}, origin: {} };
+  const missing = ['baseUrl', 'email'].filter((field) => !settings.values[field]).map((field) => ENV_NAMES[field]);
+  try {
+    if (!missing.length) token = await resolveFields(['token'], [...sources, keychainSource(keychain)]);
+    else if ((await resolveFields(['token'], sources)).values.token || await keychain?.has()) token.values.token = 'present';
+  } catch (error) {
     printError(error.message);
     return 2;
   }
+  if (!token.values.token) missing.push(ENV_NAMES.token);
+  if (missing.length) {
+    printError(`Set ${missing.join(', ')} first, or use --offline to check the notes only.`);
+    for (const line of setupHelp(missing, keychain)) printError(line);
+    return 2;
+  }
+  let client;
+  try { client = createJiraClient({ baseUrl: settings.values.baseUrl, email: settings.values.email, token: token.values.token, noteZone, fetch, sleep, now }); } catch (error) {
+    printError(error.message);
+    return 2;
+  }
+  print(`Jira: ${settings.values.baseUrl} as ${settings.values.email}. Token from ${token.origin.token}.`);
 
   let me;
-  try { me = await client.myself(); } catch (error) {
-    printError(`Could not sign in to Jira. ${error.message}`);
+  let items;
+  try { ({ me, items } = await checkPlan(plan, { client })); } catch (error) {
+    if (!(error instanceof SignInError)) throw error;
+    printError(error.message);
     return 1;
   }
-  if (!me?.accountId) { printError('Jira did not say who you are (no accountId). Nothing was sent.'); return 1; }
   if (me.timeZone && me.timeZone !== jiraZone) plan.warnings.push(`Your Jira profile time zone is ${me.timeZone}, not ${jiraZone}. Pass --jira-zone ${me.timeZone} if that is right.`);
-
-  const items = [];
-  for (const worklog of plan.worklogs) {
-    try { items.push({ worklog, ...reconcile(worklog, await client.listWorklogs(worklog), { accountId: me.accountId, noteZone }) }); } catch (error) {
-      items.push({ worklog, status: 'failed', detail: error.message });
-    }
-  }
   printPlan(plan, items, print);
-  const count = (status) => items.filter((item) => item.status === status).length;
+  const count = (status) => countStatus(items, status);
 
   if (!options.submit) {
     print('');
@@ -215,17 +217,23 @@ export async function run({ argv = [], env = {}, print = console.log, printError
   }
 
   print('');
-  for (const item of items) {
-    if (item.status !== 'add') continue;
-    Object.assign(item, await submitWorklog(item.worklog, { client, accountId: me.accountId, noteZone, sleep }));
-    const note = STATUS_NOTES[item.status]?.(item);
-    print(`${item.status.padEnd(STATUS_WIDTH)} ${item.worklog.date} ${item.worklog.ticket} ${formatDuration(item.worklog.minutes)}${note ? `  [${note}]` : ''}`);
-  }
+  await addMissing(items, {
+    client,
+    accountId: me.accountId,
+    noteZone,
+    sleep,
+    onItem: (item) => {
+      const note = STATUS_NOTES[item.status]?.(item);
+      print(`${item.status.padEnd(STATUS_WIDTH)} ${item.worklog.date} ${item.worklog.ticket} ${formatDuration(item.worklog.minutes)}${note ? `  [${note}]` : ''}`);
+    },
+  });
   print('');
   print(`Done: ${count('added')} added, ${count('skip')} skipped, ${count('conflict')} conflicting, ${count('failed')} failed.`);
   return count('failed') ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await run({ argv: process.argv.slice(2), env: process.env });
+  // The real command is the only caller that reads the repo's `.env`, the keychain and the app's settings.
+  const envFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '.env');
+  process.exitCode = await run({ argv: process.argv.slice(2), env: process.env, envFile, keychain: createKeychain({ exec: systemExec }), appSettings: true });
 }

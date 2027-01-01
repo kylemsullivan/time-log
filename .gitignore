@@ -18,10 +18,13 @@ spans.db*
 *.sqlite3
 spans.json*
 notes-directory.json
+jira-settings.json
 time-log.csv
 time-log.md
 time-log.json
 
-# Jira credentials belong in environment variables (see docs/jira-worklogs.md), never in a file here.
+# Jira: .env holds your site and email (copy .env.example, which is the only one committed). The API
+# token belongs in the macOS keychain, not in a file (see docs/jira-worklogs.md).
 .env
 .env.*
+!.env.example

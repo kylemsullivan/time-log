@@ -51,6 +51,19 @@ describe('spans IPC', () => {
   });
 });
 
+describe('Jira IPC', () => {
+  afterEach(() => { delete process.env.TIME_LOG_NO_KEYCHAIN; });
+
+  it('registers the Jira handlers, and leaves the keychain out when told to', async () => {
+    process.env.TIME_LOG_NO_KEYCHAIN = '1';
+    loadMain();
+    expect(Object.keys(handlers)).toEqual(expect.arrayContaining(['jira:get-settings', 'jira:save-settings', 'jira:remove-token', 'jira:test', 'jira:check', 'jira:add']));
+    expect(await handlers['jira:get-settings']()).toMatchObject({ baseUrl: '', hasToken: false, canStoreToken: false, ready: false });
+    expect(await handlers['jira:save-settings']({}, { baseUrl: 'https://fake-jira.example', email: 'me@example.com', token: 'fake-token-never-real' })).toEqual({ ok: false, errors: { token: 'This app can only save a token in the macOS keychain.' } });
+    expect(await handlers['jira:check']({}, { weekStart: '2026-12-14' })).toMatchObject({ status: 'not-ready' });
+  });
+});
+
 describe('notes IPC', () => {
   it('persists the chosen notes directory and returns it', async () => {
     const notes = path.join(userData, 'vault');

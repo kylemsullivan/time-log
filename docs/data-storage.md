@@ -1,7 +1,9 @@
 # Data storage
 
-Time Log keeps two things of its own: the hours you entered and the path to your notes folder.
-Both are local files. Nothing is uploaded, and your Obsidian notes are never written to.
+Time Log keeps three things of its own: the hours you entered, the path to your notes folder
+and, if you set Jira up in the app, your Jira site and email. All are local files. Nothing is
+uploaded except the worklogs you choose to add to Jira, and your Obsidian notes are never
+written to.
 
 ## Where it lives
 
@@ -17,6 +19,7 @@ Electron's user data folder for the app:
 | --- | --- |
 | `spans.db` | Worked spans, as a SQLite database |
 | `notes-directory.json` | The path to the notes folder: `{"directory": "/path/to/notes"}` |
+| `jira-settings.json` | The Jira site, email and time zones from **Jira Settings**. Never the API token. Only present once you save them. |
 | `spans.db.corrupt-<timestamp>` | A database the app could not open, set aside. Only present after a failure. |
 | `spans.json.migrated` | The pre-SQLite data file, kept as a backup after the one-time import. Only present on installs that had one. |
 
@@ -85,7 +88,8 @@ build.
 | Whether the Changes panel is open | The window's `localStorage`, key `time-log.historyOpen` | Yes |
 | Undo and redo history | Memory | No |
 | Note contents | Read from your notes folder when a week is opened | Not copied anywhere |
-| Jira URL, email and token | Environment variables, read by `npm run jira` on each run | Not stored by Time Log |
+| Jira site, email and time zones | `jira-settings.json` when set in the app; the shell or the repo's `.env` for `npm run jira` | Yes |
+| Jira API token | The macOS keychain item `time-log-jira`, in your login keychain, not in the app's data folder | Yes, until you remove it |
 | Jira responses | Memory, for the length of a run | No |
 | Exports | Wherever you choose in the save dialog | Yours to manage |
 
@@ -109,7 +113,11 @@ build.
 
 ## Keeping personal data out of git
 
-`.gitignore` excludes database files, `spans.json`, `notes-directory.json`, the default export
-names (`time-log.csv`, `time-log.md`, `time-log.json`) and `.env` files. The data folder is
-outside the repository anyway; the rules are there in case `TIME_LOG_USER_DATA` or an export is
-pointed at the repo by mistake.
+`.gitignore` excludes database files, `spans.json`, `notes-directory.json`,
+`jira-settings.json`, the default export names (`time-log.csv`, `time-log.md`,
+`time-log.json`) and `.env` files, apart from the committed `.env.example`, which holds no
+values. The data folder is outside the repository anyway; the rules are there in case
+`TIME_LOG_USER_DATA` or an export is pointed at the repo by mistake.
+
+The Jira API token is not in any of these files. See
+[Jira worklogs](jira-worklogs.md#2-store-the-token) for where it is kept and how to remove it.

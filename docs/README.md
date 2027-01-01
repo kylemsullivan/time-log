@@ -2,14 +2,14 @@
 
 Time Log is a single-user desktop app (Electron + React) that sits beside a folder of Obsidian
 daily notes. You record the hours you worked each day, it reads the ticket time written in the
-notes, and it shows where the two disagree. A companion command adds that ticket time to Jira
-as worklogs.
+notes, and it shows where the two disagree. It can add that ticket time to Jira as worklogs,
+from the app or from a companion command.
 
 | Read this | When you want to |
 | --- | --- |
 | [User guide](user-guide.md) | Use the app: enter hours, read the review panel, undo, import and export. |
 | [Daily note format](note-format.md) | Know exactly which lines of a note are read, and how the app and the Jira command differ. |
-| [Jira worklogs](jira-worklogs.md) | Set up credentials, run `npm run jira`, and understand what it will and will not do. |
+| [Jira worklogs](jira-worklogs.md) | Set up your site and token, add worklogs from the app or with `npm run jira`, and understand what either will and will not do. |
 | [Data storage](data-storage.md) | See what is saved, where, and how to back it up or move it. |
 | [Architecture](architecture.md) | Find your way around the code and the boundary between the app's processes. |
 | [Development](development.md) | Run, test, package and contribute. |
@@ -18,8 +18,9 @@ as worklogs.
 
 ## The short version
 
-- **Nothing leaves your machine** unless you run `npm run jira` without `--offline`, which
-  talks to your Jira site and nothing else.
+- **Nothing leaves your machine** unless you ask for a Jira run: **Check Against Jira** or
+  **Add** in the app, or `npm run jira` without `--offline`. Those talk to your Jira site and
+  nothing else.
 - **Your notes are never written to.** The app and the command only read them.
 - **No AI model is involved** in the app or the Jira command. Both are plain code.
 - **Worked hours live in one SQLite file** under Electron's user data folder. See

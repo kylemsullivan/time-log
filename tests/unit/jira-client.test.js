@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { createJiraClient, JiraError } from '../../cli/jira-client.mjs';
+import { createJiraClient, JiraError } from '../../src/jira/client.js';
 import { planNotes } from '../../src/lib/worklogs.js';
 import { FAKE_BASE_URL, FAKE_EMAIL, FAKE_TOKEN, fakeJira } from '../helpers/fake-jira.js';
 
@@ -114,7 +114,7 @@ describe('failures', () => {
     const client = createJiraClient({ baseUrl: FAKE_BASE_URL, email: FAKE_EMAIL, token: 'wrong-secret-token', fetch: jira.fetch });
     const error = await rejection(client.myself());
     expect(error.status).toBe(401);
-    expect(error.message).toContain('Check JIRA_EMAIL and JIRA_API_TOKEN');
+    expect(error.message).toContain('Check the Jira email and API token');
     expect(error.message).not.toContain('wrong-secret-token');
     expect(error.message).not.toContain(Buffer.from(`${FAKE_EMAIL}:wrong-secret-token`).toString('base64'));
   });

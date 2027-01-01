@@ -182,6 +182,30 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .jira-call h4 { margin: 0; color: #382653; font-size: 11px; font-weight: 700; }
 .jira-call p { margin: 3px 0 8px; color: #81778d; font-size: 10px; }
 .jira-call pre { padding: 9px 11px; border-radius: 5px; background: #f8f5fb; font: 10px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.modal-tools { display: flex; gap: 6px; }
+.modal-tools .week-arrow.is-on { color: #fff; background: var(--purple); border-color: var(--purple); }
+.week-arrow:disabled, .button:disabled { opacity: .45; cursor: default; }
+.link-button { padding: 0; border: 0; color: var(--purple); background: transparent; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.jira-run { display: grid; gap: 9px; padding: 11px 14px; }
+.jira-run-text { margin: 0; color: #453653; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.jira-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.jira-actions-end { margin-left: auto; }
+.jira-day li.has-status { grid-template-columns: 92px 46px 74px minmax(0, 1fr) minmax(0, max-content); }
+.jira-status { justify-self: end; max-width: 260px; padding: 1px 7px; border-radius: 9px; color: #4a3265; background: #ece5f4; font-size: 10px; font-weight: 700; overflow-wrap: anywhere; }
+.jira-status.is-added, .jira-status.is-skip { color: #1f5b3a; background: #e3f3e9; }
+.jira-status.is-conflict { color: #6b4b06; background: #fbf0cc; }
+.jira-status.is-failed { color: #8c3434; background: #fbe6e3; }
+.jira-settings { display: grid; gap: 12px; padding: 14px; }
+.jira-field { display: grid; gap: 4px; min-width: 0; }
+.jira-field label { color: #382653; font-size: 11px; font-weight: 700; }
+.jira-field input { width: 100%; min-width: 0; height: 32px; padding: 0 9px; border: 1px solid #d4c6e2; border-radius: 5px; color: #392253; background: #fff; font-size: 12px; }
+.jira-field input[aria-invalid="true"] { border-color: #c0392b; background: #fff6f5; }
+.jira-field input:disabled { background: #f1ecf5; }
+.jira-field-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.jira-help { margin: 0; color: #81778d; font-size: 10px; line-height: 1.5; overflow-wrap: anywhere; }
+.jira-help code { padding: 1px 4px; border-radius: 3px; background: #f1ecf5; font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.jira-field-error { margin: 0; color: #8c3434; font-size: 10px; font-weight: 700; }
+.jira-message { margin: 0; }
 
 @media (max-width: 1120px) {
   .app-shell { grid-template-columns: 196px minmax(0, 1fr) 218px; }

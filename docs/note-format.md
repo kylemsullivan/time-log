@@ -5,7 +5,7 @@ deliberately different:
 
 - **The review panel** in the app is lenient. It is there to show you what your notes add up
   to, so it counts what it can and ignores the rest.
-- **The Jira planner** (the **Submit to Jira** preview and `npm run jira`) is strict. It is
+- **The Jira planner** (the **Submit to Jira** window and `npm run jira`) is strict. It is
   about to write to Jira, so it refuses anything it would have to guess at.
 
 A note that looks fine in the review panel can still be rejected by the Jira planner. That is

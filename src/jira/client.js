@@ -1,7 +1,8 @@
-import { addWorklogRequest, listWorklogsRequest, myselfRequest, requestUrl } from '../src/lib/worklogs.js';
+import { addWorklogRequest, listWorklogsRequest, myselfRequest, requestUrl } from '../lib/worklogs.js';
 
 // A small Jira Cloud REST v3 client: who am I, read a ticket's worklogs, add a worklog. It sends the requests
 // built in src/lib/worklogs.js and adds only the credential, which never appears in a message or a log.
+// The command (cli/) and the app's main process (electron/) both use it; it takes its `fetch` as an argument.
 
 // `uncertain` means the request may have reached Jira and taken effect: a timeout, a dropped connection or a
 // 5xx. The caller must look before sending it again.
@@ -15,7 +16,7 @@ export class JiraError extends Error {
 }
 
 const HINTS = {
-  401: 'Check JIRA_EMAIL and JIRA_API_TOKEN.',
+  401: 'Check the Jira email and API token. A token also stops working when it expires.',
   403: 'Your account is not allowed to do this.',
   404: 'The issue does not exist or you cannot see it.',
 };
@@ -43,9 +44,9 @@ function retryAfterSeconds(response, now) {
 
 export function createJiraClient({ baseUrl, email, token, noteZone, fetch: send = globalThis.fetch, sleep = defaultSleep, now = Date.now, timeoutMs = 30_000, rateLimitRetries = 5, readAttempts = 3 }) {
   let origin;
-  try { origin = new URL(baseUrl); } catch { throw new Error('JIRA_BASE_URL is not a URL. It should look like https://your-site.atlassian.net'); }
-  if (origin.protocol !== 'https:') throw new Error('JIRA_BASE_URL must start with https://');
-  if (!email || !token) throw new Error('JIRA_EMAIL and JIRA_API_TOKEN are both required.');
+  try { origin = new URL(baseUrl); } catch { throw new Error('The Jira site address is not a URL. It should look like https://your-site.atlassian.net'); }
+  if (origin.protocol !== 'https:') throw new Error('The Jira site address must start with https://');
+  if (!email || !token) throw new Error('The Jira email and API token are both required.');
   const authorization = `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`;
 
   // Sends one request. A 429 was refused, not processed, so it is safe to wait as told and send it again.
@@ -103,7 +104,7 @@ export function createJiraClient({ baseUrl, email, token, noteZone, fetch: send 
         if (!items.length || done) return all;
       }
     },
-    // Not retried here: a failure that may have succeeded has to be checked first (see submitWorklog in the CLI).
+    // Not retried here: a failure that may have succeeded has to be checked first (see submitWorklog in engine.js).
     addWorklog: (worklog) => call(addWorklogRequest(worklog)),
   };
 }

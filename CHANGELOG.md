@@ -12,8 +12,19 @@ in [GIT_COMMITS.md](GIT_COMMITS.md#version-and-changelog).
   of your daily notes. It is a dry run by default, `--offline` checks the notes without
   contacting Jira, and `--submit` adds the worklogs that are missing. It never edits or deletes
   a worklog, and running it twice adds nothing.
-- **Submit to Jira preview.** A button beside the tracked total shows the exact Jira requests
-  for the visible week, ready to copy. It sends nothing.
+- **Submit to Jira in the app.** A button beside the tracked total opens the visible week's
+  worklogs with the exact Jira requests, ready to copy. With Jira set up, **Check Against
+  Jira** shows what is already logged, and **Add** adds the missing worklogs after a
+  confirmation. An add is refused if a note or a setting changed since the check.
+- **Jira Settings in the app**, under the gear in that window: your site, email, API token and
+  time zones, with **Test Connection**. The command uses the site, email and zones saved there
+  when the shell and `.env` do not set them.
+- **The API token in the macOS keychain.** The app and `npm run jira` share one keychain item,
+  `time-log-jira`. Save it in Jira Settings or with the `security` command in
+  [Jira worklogs](docs/jira-worklogs.md#2-store-the-token). The command reads it when
+  `JIRA_API_TOKEN` is not set, so the token no longer has to be exported in your shell.
+- **`.env` for the command.** Copy `.env.example` to `.env` for your Jira site and email. The
+  shell still wins over it.
 - **Spans that end at midnight.** An end of `00:00` now means midnight at the end of that day,
   so `22:45 – 00:00` is 1.25h. Pick it from the end list or type `0`, `00:00` or `24:00`.
 - **No note flag.** A past weekday with no daily note is marked in its day row, as is a weekend
@@ -29,6 +40,8 @@ in [GIT_COMMITS.md](GIT_COMMITS.md#version-and-changelog).
 - Import and export read and write spans that end at midnight with their real length.
 - The README is now an overview that links to the pages under `docs/`.
 - `package.json` sets `"type": "module"`, and `luxon` is a new dependency for time zones.
+- The Jira client and the check-and-add steps moved from `cli/` to `src/jira/`, which the
+  command and the app's main process share and which is now part of the packaged app.
 
 ### Fixed
 

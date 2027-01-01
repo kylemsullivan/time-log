@@ -421,6 +421,168 @@ describe('App Jira preview', () => {
   });
 });
 
+describe('App Jira settings, check and add', () => {
+  const monday = mondayOf(localISO(new Date()));
+  const TOKEN = 'fake-token-never-real';
+  const NOT_SET_UP = { baseUrl: '', email: '', noteZone: '', jiraZone: '', hasToken: false, tokenError: '', canStoreToken: true, keychainItem: 'time-log-jira', defaults: { noteZone: 'America/Detroit', jiraZone: 'America/Chicago' }, ready: false };
+  const READY = { ...NOT_SET_UP, baseUrl: 'https://fake-jira.example', email: 'me@example.com', hasToken: true, ready: true };
+  const worklog = (ticket, minutes, status, extra = {}) => ({ ticket, minutes, startedTime: '08:30', comment: `Work on ${ticket}`, status, existingSeconds: 0, detail: '', ...extra });
+  const CHECKED = {
+    status: 'checked', fingerprint: 'f'.repeat(64), site: 'https://fake-jira.example', account: 'Test User', warnings: [], addMinutes: 150,
+    counts: { add: 2, added: 0, skip: 1, conflict: 1, failed: 0 },
+    days: [{ date: monday, minutes: 240, skipped: [{ line: 6, text: 'Standup (09:30–09:45)' }], worklogs: [worklog('IMAN-1', 90, 'add'), worklog('IMAN-2', 60, 'add'), worklog('IMAN-3', 60, 'skip'), worklog('IMAN-4', 30, 'conflict', { existingSeconds: 3600 })] }],
+  };
+  const DONE = {
+    ...CHECKED, status: 'done', counts: { add: 0, added: 1, skip: 1, conflict: 1, failed: 1 },
+    days: [{ ...CHECKED.days[0], worklogs: [worklog('IMAN-1', 90, 'added'), worklog('IMAN-2', 60, 'failed', { detail: 'POST /rest/api/3/issue/IMAN-2/worklog: HTTP 403. Your account is not allowed to do this.' }), CHECKED.days[0].worklogs[2], CHECKED.days[0].worklogs[3]] }],
+  };
+  const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const click = async (name) => { fireEvent.click(screen.getByRole('button', { name })); await flush(); };
+
+  // Opens the Jira window on a bridge that has the Jira methods, as the real preload does.
+  async function openJira(jira = {}) {
+    window.timeLog = fakeBridge();
+    window.timeLog.getNotesDirectory.mockResolvedValue('/vault');
+    window.timeLog.readWeekNotes.mockResolvedValue([{ name: `${monday}.md`, path: `/vault/${monday}.md`, date: monday, content: '# Tasks\n- IMAN-1 (08:30–10:00): Work on IMAN-1' }]);
+    const progress = [];
+    Object.assign(window.timeLog, {
+      getJiraSettings: vi.fn().mockResolvedValue(READY),
+      saveJiraSettings: vi.fn(async (form) => ({ ok: true, settings: { ...READY, baseUrl: form.baseUrl, email: form.email, noteZone: form.noteZone, jiraZone: form.jiraZone } })),
+      removeJiraToken: vi.fn().mockResolvedValue({ ok: true, settings: { ...READY, hasToken: false, ready: false } }),
+      testJira: vi.fn().mockResolvedValue({ status: 'connected', name: 'Test User', profileZone: 'America/Chicago', jiraZone: 'America/Chicago' }),
+      checkJira: vi.fn().mockResolvedValue(CHECKED),
+      addJiraWorklogs: vi.fn().mockResolvedValue(DONE),
+      onJiraProgress: vi.fn((callback) => { progress.push(callback); return () => {}; }),
+      ...jira,
+    });
+    render(<App />);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Submit to Jira' }));
+    await flush();
+    return { dialog: screen.getByRole('dialog'), emit: (item) => act(() => progress.forEach((callback) => callback(item))) };
+  }
+
+  it('asks for Jira settings before it offers to check, and saves them without keeping the token in the page', async () => {
+    const { dialog } = await openJira({ getJiraSettings: vi.fn().mockResolvedValue(NOT_SET_UP) });
+    expect(dialog).toHaveTextContent('Preview: nothing is sent. This is what a run would add.');
+    expect(dialog).toHaveTextContent(`npm run jira -- --from ${monday} --to ${shiftDate(monday, 6)}`);
+    expect(screen.queryByRole('button', { name: 'Check Against Jira' })).toBeNull();
+    expect(dialog.querySelector('.jira-call pre')).toHaveTextContent('GET {JIRA_BASE_URL}/rest/api/3/myself');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Jira Settings', pressed: false }));
+    expect(dialog).toHaveTextContent('No token is saved yet.');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Jira site'), { target: { value: 'https://fake-jira.example' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'me@example.com' } });
+    fireEvent.change(screen.getByLabelText('API token'), { target: { value: TOKEN } });
+    expect(screen.getByLabelText('API token')).toHaveAttribute('type', 'password');
+    await click('Save');
+    expect(window.timeLog.saveJiraSettings).toHaveBeenCalledWith({ baseUrl: 'https://fake-jira.example', email: 'me@example.com', noteZone: '', jiraZone: '', token: TOKEN });
+    expect(screen.getByRole('status')).toHaveTextContent('Saved.');
+    expect(screen.getByLabelText('API token')).toHaveValue('');
+    expect(dialog).toHaveTextContent('A token is saved.');
+    expect(dialog.innerHTML).not.toContain(TOKEN);
+
+    await click('Back to Worklogs');
+    expect(screen.getByRole('button', { name: 'Check Against Jira' })).toBeEnabled();
+    expect(dialog.querySelector('.jira-call pre')).toHaveTextContent('GET https://fake-jira.example/rest/api/3/myself');
+  });
+
+  it('shows what is wrong with the settings, tests the connection and offers the Jira profile time zone', async () => {
+    const { dialog } = await openJira({
+      saveJiraSettings: vi.fn().mockResolvedValueOnce({ ok: false, errors: { baseUrl: 'The site address must start with https://' } }).mockImplementation(async (form) => ({ ok: true, settings: { ...READY, jiraZone: form.jiraZone } })),
+      testJira: vi.fn().mockResolvedValueOnce({ status: 'error', message: 'Could not sign in to Jira. GET /rest/api/3/myself: HTTP 401.' }).mockResolvedValue({ status: 'connected', name: 'Test User', profileZone: 'America/Denver', jiraZone: 'America/Chicago' }),
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Jira Settings' }));
+    fireEvent.change(screen.getByLabelText('Jira site'), { target: { value: 'http://fake-jira.example' } });
+    await click('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('The site address must start with https://');
+    expect(screen.getByLabelText('Jira site')).toHaveAttribute('aria-invalid', 'true');
+
+    fireEvent.change(screen.getByLabelText('Jira site'), { target: { value: READY.baseUrl } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Jira site')).toHaveAttribute('aria-invalid', 'false');
+    await click('Test Connection');
+    expect(window.timeLog.saveJiraSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not sign in to Jira.');
+    await click('Test Connection');
+    expect(screen.getByRole('status')).toHaveTextContent('Connected as Test User. Your Jira profile time zone is America/Denver.');
+    await click('Use America/Denver');
+    expect(screen.getByLabelText('Jira time zone')).toHaveValue('America/Denver');
+    await click('Save');
+    expect(window.timeLog.saveJiraSettings).toHaveBeenLastCalledWith(expect.objectContaining({ jiraZone: 'America/Denver', token: '' }));
+
+    await click('Remove Token');
+    expect(window.timeLog.removeJiraToken).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Remove Token' })).toBeNull();
+    await click('Back to Worklogs');
+    expect(screen.queryByRole('button', { name: 'Check Against Jira' })).toBeNull();
+  });
+
+  it('checks against Jira, then adds only after a confirmation, showing each worklog as it lands', async () => {
+    let finish;
+    const { dialog, emit } = await openJira({ addJiraWorklogs: vi.fn(() => new Promise((resolve) => { finish = resolve; })) });
+    expect(dialog).toHaveTextContent('Check Against Jira reads what you have already logged and changes nothing.');
+    expect(dialog.querySelectorAll('.jira-status')).toHaveLength(0);
+
+    await click('Check Against Jira');
+    expect(window.timeLog.checkJira).toHaveBeenCalledWith({ weekStart: monday });
+    expect(dialog).toHaveTextContent('2 to add, 1 already logged, 1 conflicting, 0 failed. Signed in as Test User on https://fake-jira.example.');
+    expect([...dialog.querySelectorAll('.jira-status')].map((status) => status.textContent)).toEqual(['To add', 'To add', 'Already logged', 'Jira has 1.00h from you; left alone']);
+    expect(dialog).toHaveTextContent('Standup (09:30–09:45)');
+    expect(dialog.querySelectorAll('.jira-call')).toHaveLength(0);
+
+    await click('Add 2 Worklogs');
+    expect(screen.getByRole('alert')).toHaveTextContent('Add 2 worklogs (2.50h) to https://fake-jira.example as Test User? They cannot be removed from here.');
+    expect(window.timeLog.addJiraWorklogs).not.toHaveBeenCalled();
+    await click('Cancel');
+    expect(window.timeLog.addJiraWorklogs).not.toHaveBeenCalled();
+
+    await click('Add 2 Worklogs');
+    await click('Yes, Add 2 Worklogs');
+    expect(window.timeLog.addJiraWorklogs).toHaveBeenCalledTimes(1);
+    expect(window.timeLog.addJiraWorklogs).toHaveBeenCalledWith({ weekStart: monday, fingerprint: CHECKED.fingerprint });
+    expect(dialog).toHaveTextContent('Adding worklogs: 0 of 2 done.');
+    expect(screen.getByLabelText('Close')).toBeDisabled();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    emit({ date: monday, ticket: 'IMAN-1', status: 'added' });
+    expect(dialog).toHaveTextContent('Adding worklogs: 1 of 2 done.');
+    expect([...dialog.querySelectorAll('.jira-status')].map((status) => status.textContent).slice(0, 2)).toEqual(['Added', 'Adding…']);
+
+    await act(async () => { finish(DONE); await vi.advanceTimersByTimeAsync(0); });
+    expect(dialog).toHaveTextContent('Done: 1 added, 1 already logged, 1 conflicting, 1 failed. Signed in as Test User on https://fake-jira.example.');
+    expect(dialog.querySelector('.jira-status.is-failed')).toHaveTextContent('HTTP 403. Your account is not allowed to do this.');
+    expect(within(dialog).queryByRole('button', { name: /^Add / })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check Again' })).toBeEnabled();
+    expect(screen.getByLabelText('Close')).toBeEnabled();
+  });
+
+  it('shows why a check or an add did not happen, and offers no add when there is nothing to add', async () => {
+    const { dialog } = await openJira({
+      checkJira: vi.fn()
+        .mockResolvedValueOnce({ status: 'note-errors', message: 'Fix the notes first. Nothing was sent to Jira.', errors: [`/vault/${monday}.md:2: IMAN-1 has no usable time`] })
+        .mockResolvedValueOnce({ ...CHECKED, counts: { add: 0, added: 0, skip: 4, conflict: 0, failed: 0 }, addMinutes: 0 })
+        .mockResolvedValue(CHECKED),
+      addJiraWorklogs: vi.fn().mockResolvedValue({ status: 'stale', message: 'The notes or the Jira settings changed since the check, so nothing was added. Check again.' }),
+    });
+    await click('Check Against Jira');
+    expect(screen.getByRole('alert')).toHaveTextContent(`Fix the notes first. Nothing was sent to Jira./vault/${monday}.md:2: IMAN-1 has no usable time`);
+
+    await click('Check Against Jira');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(dialog).toHaveTextContent('0 to add, 4 already logged');
+    expect(within(dialog).queryByRole('button', { name: /^Add / })).toBeNull();
+
+    await click('Check Again');
+    await click('Add 2 Worklogs');
+    await click('Yes, Add 2 Worklogs');
+    expect(screen.getByRole('alert')).toHaveTextContent('nothing was added. Check again.');
+    expect(screen.getByRole('button', { name: 'Check Against Jira' })).toBeEnabled();
+    expect(dialog.querySelectorAll('.jira-status')).toHaveLength(0);
+  });
+});
+
 describe('App days without a note', () => {
   const lastMonday = shiftDate(mondayOf(localISO(new Date())), -7);
   const openLastWeek = async () => { fireEvent.click(document.querySelector('.week-arrow')); await settle(); };
